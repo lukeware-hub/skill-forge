@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Upgrade an existing generated skill repo to the current skill-forge format.
+"""Upgrade an existing generated skill repo to the current skill-forge format (copyright rule: no source references).
 
 Usage: migrate.py <repo> [--type TYPE] [--version X.Y.Z] [--date YYYY-MM-DD] [--dry-run]
 
-Writes .skill-forge/source.json from the Sources section if missing (urls and the channel in parentheses), adds Cowork
-to the README Requirements and Option D (EN and PT) if missing, adds the provenance line (EN in SKILL.md and README.md,
-PT in README.pt-BR.md) if missing, then bumps the minor version (or sets --version) in plugin.json and marketplace.json
-and adds a CHANGELOG entry. Nothing changed means nothing bumped (idempotent). It does not invent "Agent does:" lines:
---dry-run prints the planned changes and writes nothing. It lists the stages that lack them.
+1. Fingerprints: every YouTube video id found in the repo (legacy source.json, Sources sections, anywhere in the
+   markdown) becomes sha256("yt:" + id) in .skill-forge/source.json, which is rewritten without url, channel or title.
+2. Removes, from every markdown file: the Sources / Source video(s) / Vídeos de origem sections, every YouTube url, the
+   old provenance line, lines that carry a video id, lines naming a channel or title taken from
+   the old source.json or the Sources bullets, and the "Seen in source" wording (examples become "(example, as of
+   YYYY-MM)"). The hashes of the channel and title names go to .skill-forge/banned.txt so check_skill.py keeps watching.
+3. Adds Cowork to the README Requirements and Option D (EN and PT) if missing.
+Then bumps the minor version (or sets --version) in plugin.json and marketplace.json and adds a CHANGELOG entry that
+names nothing. Nothing changed means nothing bumped (idempotent). --dry-run prints what it would remove (file, kind,
+line numbers; never the text) and writes nothing. It does not invent "Agent does:" lines: it lists the stages that
+lack them. Old releases, tags and git history still hold the old references; this tool does not touch them.
 """
 import argparse
 import datetime
@@ -17,10 +23,9 @@ import sys
 from pathlib import Path
 
 from add_source import bump_minor, edit_file, set_version
+from refs import HEX64, PROV_RE, SOURCE_HEADING, URL_TOKEN, fingerprint, ids_in, term_hash
 from scaffold import FORGE_VERSION, TYPES
 
-PROV_EN = "Method summarised in own words; the video belongs to its author."
-PROV_PT = "Método resumido com palavras próprias; o vídeo pertence ao seu autor."
 REQ_EN = " or Claude Cowork (the Claude desktop app)"
 REQ_PT = " ou Claude Cowork (o app desktop do Claude)"
 OPT_D_EN = ("**Option D: Claude desktop app / Cowork.** In the app's plugin settings, add the marketplace "
@@ -31,36 +36,13 @@ OPT_D_PT = ("**Opção D: app desktop do Claude / Cowork.** Nas configurações 
             "marketplace `lukeware-hub/{repo}` e instale `{repo}`, ou peça ao Claude lá: \"instale o plugin {repo} "
             "do marketplace lukeware-hub/{repo}\". O caminho exato do menu pode mudar entre versões do app; se não "
             "achar, peça ao Claude.\n")
-PROV_RE = re.compile(r"v[ií]deos?\s+(?:belongs?\s+to\s+(?:its|their|the)\s+authors?"
-                     r"|pertence(?:m)?\s+(?:ao|aos|à|às)\s+(?:seus?|suas?)\s+autor(?:es|as?)?)", re.I)
-SOURCE_LINE = re.compile(r"^-\s+<?(https?://[^\s>]+)>?\s*(?:\(([^)]*)\))?\s*$")
-
-
-def parse_sources(text):
-    out = []
-    for ln in text.split("\n"):
-        m = SOURCE_LINE.match(ln.strip())
-        if m and m.group(1) not in [s[0] for s in out]:
-            out.append((m.group(1), (m.group(2) or "").strip()))
-    return out
-
-
-def has_provenance(text):
-    return bool(PROV_RE.search(text))
-
-
-def add_provenance(text, line, heading_re):
-    """Put line after the last source bullet of the sources section, unless the text already says it."""
-    if has_provenance(text):
-        return text
-    lines = text.split("\n")
-    start = next((i for i, ln in enumerate(lines) if re.match(heading_re, ln)), None)
-    if start is None:
-        return text
-    end = next((i for i in range(start + 1, len(lines)) if re.match(r"^#{1,6}\s", lines[i])), len(lines))
-    last = max((i for i in range(start + 1, end) if lines[i].startswith("- ")), default=start)
-    lines[last + 1:last + 1] = ["", line]
-    return "\n".join(lines)
+SOURCE_LINE = re.compile(r"^-\s+<?https?://[^\s>]+>?\s*(?:\(([^)]*)\))?\s*$")
+EXAMPLE_SRC = re.compile(r"\(source:[^()\n]*?,?\s*(?:seen|checked)\s+(\d{4}-\d{2})(?:-\d{2})?\)")
+EMPTY_BULLET = re.compile(r"^\s*[-*]\s*[(\[<]*\s*[)\]>]*\s*[.:;,]?\s*$")
+WORDING = [("### Seen in source", "### Examples"),
+           ("## Examples seen in the source (may be outdated)", "## Examples (may be outdated)"),
+           ("## Exemplos vistos na fonte (podem estar desatualizados)", "## Exemplos (podem estar desatualizados)"),
+           ("generated from the source video(s):", "generated.")]
 
 
 def add_cowork(text, repo, pt):
@@ -88,6 +70,73 @@ def stages_without_agent(skill_text):
     return [p.split("\n", 1)[0].strip() for p in parts if "Agent does:" not in p]
 
 
+def source_sections(lines):
+    """Line index ranges of the sources sections (heading up to the next heading of the same or a higher level)."""
+    out = []
+    for i, ln in enumerate(lines):
+        m = SOURCE_HEADING.match(ln)
+        if m:
+            level = len(m.group(1))
+            end = next((j for j in range(i + 1, len(lines))
+                        if re.match(r"^(#{1,%d})\s" % level, lines[j])), len(lines))
+            out.append((i, end))
+    return out
+
+
+def gather(files):
+    """Video ids and channel/title names found in the markdown files (before anything is removed)."""
+    ids, terms = set(), set()
+    for text in files.values():
+        ids.update(ids_in(text))
+        lines = text.split("\n")
+        for a, b in source_sections(lines):
+            for ln in lines[a + 1:b]:
+                m = SOURCE_LINE.match(ln.strip())
+                if m and m.group(1) and len(m.group(1).strip()) >= 3:
+                    terms.add(m.group(1).strip())
+    return ids, terms
+
+
+def clean(text, ids, terms):
+    """Return (new text, report) with every source reference removed; report is a list of (kind, line numbers)."""
+    lines = text.split("\n")
+    in_section = {i for a, b in source_sections(lines) for i in range(a, b)}
+    found = {}
+    out = []
+    for i, ln in enumerate(lines):
+        if i in in_section:
+            found.setdefault("sources section", []).append(i + 1)
+            continue
+        if ln.lstrip().startswith("- Added source video"):
+            found.setdefault("source mention in changelog", []).append(i + 1)
+            out.append("- Improved from a new source. Method merged and examples updated.")
+            continue
+        new = EXAMPLE_SRC.sub(lambda m: f"(example, as of {m.group(1)})", ln)
+        had_url = bool(re.search(URL_TOKEN, new))
+        if had_url:
+            new = re.sub(r"(?<=\S)[ \t]{2,}(?=\S)", " ", re.sub(r"[ \t]+([.,;:)])", r"\1", re.sub(URL_TOKEN, "", new)))
+            found.setdefault("youtube url", []).append(i + 1)
+        if PROV_RE.search(ln):
+            found.setdefault("provenance line", []).append(i + 1)
+            continue
+        if any(x in new for x in ids):
+            found.setdefault("video id line", []).append(i + 1)
+            continue
+        if any(t.lower() in new.lower() for t in terms):
+            found.setdefault("channel/title line", []).append(i + 1)
+            continue
+        if had_url and (not new.strip() or EMPTY_BULLET.match(new)):
+            continue
+        for old, repl in WORDING:
+            if old in new:
+                found.setdefault("source wording", []).append(i + 1)
+                new = new.replace(old, repl)
+        out.append(new.rstrip() if had_url else new)
+    if not found:
+        return text, []
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).rstrip("\n") + "\n", list(found.items())
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("repo")
@@ -105,50 +154,77 @@ def main(argv=None):
     plugin = json.loads(plugin_file.read_text(encoding="utf-8"))
     name = plugin["name"]
     changes = []
-
     src_file = repo / ".skill-forge" / "source.json"
-    if not src_file.is_file():
-        sources = parse_sources(skills[0].read_text(encoding="utf-8"))
-        if not sources and (repo / "README.md").is_file():
-            sources = parse_sources((repo / "README.md").read_text(encoding="utf-8"))
-        data = {"type": args.source_type,
-                "sources": [{"url": u, "channel": c, "date": args.date} for u, c in sources],
-                "forge_version": FORGE_VERSION}
+    old = json.loads(src_file.read_text(encoding="utf-8")) if src_file.is_file() else {}
+    md = {f: f.read_text(encoding="utf-8") for f in sorted(repo.rglob("*.md"))
+          if not {".git", ".skill-forge", "node_modules"} & set(f.relative_to(repo).parts)}
+
+    ids, terms = gather(md)
+    for e in old.get("sources", []) if isinstance(old.get("sources"), list) else []:
+        if isinstance(e, dict):
+            ids.update(ids_in(str(e.get("url", ""))))
+            terms.update(str(e[k]).strip() for k in ("channel", "title", "author") if len(str(e.get(k, "")).strip()) >= 3)
+    fps = [x for x in old.get("source_fingerprints", []) if isinstance(x, str) and HEX64.match(x)]
+    new_fps = fps + [fp for fp in sorted(fingerprint(i) for i in ids) if fp not in fps]
+    new_data = {"type": old.get("type", args.source_type), "source_fingerprints": new_fps,
+                "date": old.get("date") or (old["sources"][0].get("date") if old.get("sources") else None)
+                or args.date, "forge_version": FORGE_VERSION}
+    if old != new_data:
+        changes.append(f"rewrote .skill-forge/source.json (type {new_data['type']}, "
+                       f"{len(new_fps)} private fingerprints, no url, channel or title)")
         if not args.dry_run:
             src_file.parent.mkdir(exist_ok=True)
-            src_file.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8",
+            src_file.write_text(json.dumps(new_data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8",
                                 newline="\n")
-        changes.append(f"wrote .skill-forge/source.json ({len(sources)} sources, type {args.source_type})")
+    details = []
+    for f, text in md.items():
+        new, report = clean(text, ids, terms)
+        rel = f.relative_to(repo).as_posix()
+        for kind, nums in report:
+            details.append(f"{rel}: {kind} (lines {', '.join(map(str, nums))})")
+        if new != text:
+            changes.append(f"cleaned {rel}")
+            if not args.dry_run:
+                f.write_text(new, encoding="utf-8", newline="\n")
+        md[f] = new
 
     def tracked(path, fn, what):
         if path.is_file():
-            before = path.read_text(encoding="utf-8")
+            before = md.get(path) or path.read_text(encoding="utf-8")
             if fn(before) != before:
                 changes.append(what)
                 if not args.dry_run:
                     edit_file(path, fn)
 
-    for s in skills:
-        tracked(s, lambda t: add_provenance(t, PROV_EN, r"^#{1,6}\s+Sources\s*$"), "provenance line in SKILL.md")
-    tracked(repo / "README.md", lambda t: add_provenance(t, PROV_EN, r"^## Source videos?\s*$"),
-            "provenance line in README.md")
     tracked(repo / "README.md", lambda t: add_cowork(t, name, False), "Cowork in README.md")
-    tracked(repo / "README.pt-BR.md", lambda t: add_provenance(t, PROV_PT, r"^## Vídeos? de origem\s*$"),
-            "provenance line in README.pt-BR.md")
     tracked(repo / "README.pt-BR.md", lambda t: add_cowork(t, name, True), "Cowork in README.pt-BR.md")
+
+    banned_file = repo / ".skill-forge" / "banned.txt"
+    have = banned_file.read_text(encoding="utf-8").splitlines() if banned_file.is_file() else []
+    add = [h for h in sorted(term_hash(t) for t in terms) if h not in have]
+    if add and not args.dry_run:
+        banned_file.parent.mkdir(exist_ok=True)
+        banned_file.write_text("\n".join(have + add) + "\n", encoding="utf-8", newline="\n")
+    if add:
+        changes.append(f"banned.txt: {len(add)} hashed term(s)")
 
     if changes and args.dry_run:
         print(f"Would migrate {repo}: " + "; ".join(changes) + ".")
+        for d in details:
+            print("  would remove " + d)
     elif changes:
         new = args.version or bump_minor(plugin["version"])
         set_version(plugin_file, new, False)
         market = repo / ".claude-plugin" / "marketplace.json"
         if market.is_file():
             set_version(market, new, True)
-        entry = f"## {new}\n\n- Migrated to the skill-forge {FORGE_VERSION} format: " + "; ".join(changes) + ".\n\n"
+        entry = f"## {new}\n\n- Migrated to the skill-forge {FORGE_VERSION} format: removed every reference to the " \
+                f"original sources; sources are kept only as private fingerprints.\n\n"
         edit_file(repo / "CHANGELOG.md",
                   lambda t: re.sub(r"(# Changelog\n\n)", lambda m: m.group(1) + entry, t, count=1))
         print(f"Migrated {repo}; version {new}: " + "; ".join(changes) + ".")
+        for d in details:
+            print("  removed " + d)
     else:
         print(f"Nothing to migrate in {repo}.")
     missing = [(s.parent.name, st) for s in skills for st in stages_without_agent(s.read_text(encoding="utf-8"))]

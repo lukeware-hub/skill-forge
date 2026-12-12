@@ -28,7 +28,7 @@ def fill(out):
 def repo(tmp_path):
     out = tmp_path / "skill-demo"
     scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "Use when demo.",
-                   "--source-url", "https://youtu.be/x", "--out", str(out)])
+                   "--video", "https://youtu.be/x1y2z3a4b5c", "--out", str(out)])
     fill(out)
     return out
 
@@ -66,9 +66,8 @@ def test_tools_file_blocks_tool_names(repo):
     skill.write_text(text.replace("## Method", "## Method\n\nRun acmegen now.", 1), encoding="utf-8")
     problems = check_skill.check(repo)
     assert any("AcmeGen" in p for p in problems)
-    # allowed inside Sources
-    skill.write_text(text + "\nAcmeGen foo-bar\n", encoding="utf-8")
-    assert not any("AcmeGen" in p for p in check_skill.check(repo))
+    skill.write_text(text + "\nfoo-bar\n", encoding="utf-8")
+    assert any("foo-bar" in p for p in check_skill.check(repo))
 
 
 def test_tools_file_absent_is_fine(repo):
@@ -143,7 +142,7 @@ def test_tool_names_allowed_in_examples_file(repo):
 def make(tmp_path, typ):
     out = tmp_path / "skill-demo"
     scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "Use when demo.",
-                   "--type", typ, "--source", "https://youtu.be/x|Chan", "--out", str(out)])
+                   "--type", typ, "--video", "https://youtu.be/x1y2z3a4b5c", "--out", str(out)])
     skill = out / "skills/demo/SKILL.md"
     fill(out)
     return out
@@ -211,7 +210,7 @@ def test_missing_source_json_defaults_to_method(repo):
 def test_fresh_unfilled_scaffold_fails(tmp_path):
     out = tmp_path / "skill-demo"
     scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "Use when demo.",
-                   "--source", "https://youtu.be/x|Chan", "--out", str(out)])
+                   "--video", "https://youtu.be/x1y2z3a4b5c", "--out", str(out)])
     problems = check_skill.check(out)
     assert any("placeholder" in p or "empty" in p or "guidance" in p or "comment" in p for p in problems)
     assert check_skill.main([str(out)]) == 1
@@ -253,5 +252,100 @@ def test_autolinks_and_code_are_not_placeholders(repo):
 def test_skip_concept_skips_placeholders(tmp_path):
     out = tmp_path / "skill-demo"
     scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "Use when demo.",
-                   "--source", "https://youtu.be/x|Chan", "--out", str(out)])
+                   "--video", "https://youtu.be/x1y2z3a4b5c", "--out", str(out)])
     assert check_skill.main([str(out), "--skip-concept"]) == 0
+
+
+# ---- copyright rule: no reference to the source video anywhere ----
+
+def add(repo, rel, text):
+    f = repo / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text((f.read_text(encoding="utf-8") if f.is_file() else "") + text, encoding="utf-8")
+
+
+@pytest.mark.parametrize("url", ["https://www.youtube.com/watch?v=abc123def45", "https://youtu.be/abc123def45",
+                                 "https://youtube.com/shorts/abc123def45", "https://www.youtube.com/@somechannel",
+                                 "https://www.youtube.com/watch?t=3&v=abc123def45"])
+@pytest.mark.parametrize("rel", ["README.md", "CHANGELOG.md", "skills/demo/references/examples.md",
+                                 ".claude-plugin/plugin.json", "notes.txt"])
+def test_youtube_url_anywhere_fails(repo, url, rel):
+    add(repo, rel, f"\nsee {url}\n")
+    assert any(rel in p and "YouTube url" in p for p in check_skill.check(repo))
+
+
+def test_placeholder_url_is_fine(repo):
+    add(repo, "README.md", "\nlike https://www.youtube.com/watch?v=<id> or https://youtu.be/<id>\n")
+    assert not any("YouTube" in p for p in check_skill.check(repo))
+
+
+@pytest.mark.parametrize("heading", ["## Sources", "### Source video", "## Source videos", "## Vídeo de origem",
+                                     "## Vídeos de origem", "# SOURCES:"])
+def test_sources_heading_fails(repo, heading):
+    add(repo, "skills/demo/SKILL.md", f"\n{heading}\n\nx\n")
+    assert any("heading" in p for p in check_skill.check(repo))
+
+
+def test_provenance_line_fails(repo):
+    add(repo, "README.md", "\nMethod summarised in own words; the video belongs to its author.\n")
+    assert any("provenance" in p for p in check_skill.check(repo))
+
+
+def test_legacy_source_json_fails_with_ids_and_names(repo):
+    (repo / ".skill-forge/source.json").write_text(json.dumps(
+        {"type": "method", "sources": [{"url": "https://youtu.be/abc123def45", "channel": "Some Channel",
+                                        "date": "2026-01-01"}], "forge_version": "0.2.2"}), encoding="utf-8")
+    add(repo, "README.md", "\nid abc123def45 by some channel\n")
+    problems = check_skill.check(repo)
+    assert any("legacy" in p for p in problems)
+    assert any("README.md" in p and "video id" in p for p in problems)
+    assert any("README.md" in p and "channel" in p for p in problems)
+
+
+def test_source_json_forbidden_fields_and_bad_fingerprints(repo):
+    (repo / ".skill-forge/source.json").write_text(json.dumps(
+        {"type": "method", "url": "x", "source_fingerprints": ["nothex"]}), encoding="utf-8")
+    problems = check_skill.check(repo)
+    assert any("'url'" in p for p in problems) and any("source_fingerprints" in p for p in problems)
+
+
+def test_banned_terms_by_hash(repo, capsys):
+    assert check_skill.main([str(repo), "--ban", "Cool Channel Name"]) == 0
+    banned = (repo / ".skill-forge/banned.txt").read_text(encoding="utf-8")
+    assert "cool" not in banned.lower() and len(banned.strip()) == 64
+    assert check_skill.main([str(repo), "--ban", "cool  channel NAME"]) == 0
+    assert len((repo / ".skill-forge/banned.txt").read_text(encoding="utf-8").split()) == 1
+    assert check_skill.check(repo) == []
+    add(repo, "skills/demo/references/examples.md", "\nI love the Cool Channel Name, really.\n")
+    assert any("banned.txt" in p for p in check_skill.check(repo))
+    # a part of the term alone is not the term
+    f = repo / "skills/demo/references/examples.md"
+    f.write_text(f.read_text(encoding="utf-8").replace("Cool Channel Name", "cool"), encoding="utf-8")
+    assert check_skill.check(repo) == []
+
+
+def test_banned_single_word_and_six_word_terms(repo):
+    check_skill.main([str(repo), "--ban", "Zorblax"])
+    check_skill.main([str(repo), "--ban", "one two three four five six"])
+    add(repo, "README.md", "\nZorblax\n")
+    assert any("README.md" in p and "banned" in p for p in check_skill.check(repo))
+    (repo / "README.md").write_text((repo / "README.md").read_text(encoding="utf-8").replace("Zorblax", "ok") +
+                                    "\nThe one two three four five six end\n", encoding="utf-8")
+    assert any("README.md" in p and "banned" in p for p in check_skill.check(repo))
+
+
+def test_banned_file_must_hold_hashes_and_is_not_scanned(repo):
+    (repo / ".skill-forge/banned.txt").write_text("Plain Name\n", encoding="utf-8")
+    assert any("sha256" in p for p in check_skill.check(repo))
+    (repo / ".skill-forge/banned.txt").write_text("# note\n" + check_skill.term_hash("plain") + "\n", encoding="utf-8")
+    assert check_skill.check(repo) == []
+
+
+def test_ban_needs_a_term(repo, capsys):
+    assert check_skill.main([str(repo), "--ban"]) == 1
+    assert check_skill.main([str(repo), "--ban", "  "]) == 1
+
+
+def test_git_folder_is_not_scanned(repo):
+    add(repo, ".git/config", "https://youtu.be/abc123def45\n")
+    assert check_skill.check(repo) == []

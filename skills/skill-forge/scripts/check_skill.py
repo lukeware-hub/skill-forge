@@ -2,6 +2,7 @@
 """Check that a generated skill plugin repo is consistent. Exit 1 listing problems.
 
 Usage: check_skill.py [repo] [--skip-concept]
+       check_skill.py [repo] --ban "term"   (adds the hash of a channel name, title or author to banned.txt)
 
 The source type is read from .skill-forge/source.json (default "method"): the tool-name ban applies only to
 method, tips-list and lecture; tool-tutorial needs an "Other options" heading; every "### Stage" block must
@@ -11,8 +12,13 @@ Unfilled template text (a "{{...}}", a "<name>"-style placeholder, an empty "- G
 or a template guidance sentence) in SKILL.md, README.md, README.pt-BR.md or references/examples.md fails the check;
 it runs on every repo except skill-forge itself (and is turned off by --skip-concept).
 
-Concept checks (required headings in SKILL.md, tool names from .skill-forge/tools.txt kept out of SKILL.md outside
-Sources, references/examples.md present; the examples file may name tools freely) run
+Copyright rule (every repo, skill-forge itself included, its tests/ folder aside; .git and .skill-forge/banned.txt are
+never scanned): any file holding a youtube.com or youtu.be video or channel url, a video id or channel/title taken from a
+legacy source.json, a "Sources" / "Source video(s)" / "Vídeos de origem" heading, the old provenance line, or a term whose sha256 is listed in .skill-forge/banned.txt (one hash per line, made with
+`check_skill.py <repo> --ban "term"`; every 1 to 6 word run of the text is hashed and compared) fails the check.
+
+Concept checks (required headings in SKILL.md, tool names from .skill-forge/tools.txt kept out of SKILL.md,
+references/examples.md present; the examples file may name tools freely) run
 on every repo except skill-forge itself, which is a generator and not a concept skill; --skip-concept turns them
 off for any other repo.
 """
@@ -20,6 +26,8 @@ import json
 import re
 import sys
 from pathlib import Path
+
+from refs import HEX64, PROV_RE, SOURCE_HEADING, URL_FIND, ids_in, ngram_hashes, term_hash
 
 
 def load_json(path, problems):
@@ -45,7 +53,7 @@ def frontmatter(text):
 
 
 CONCEPT_HEADINGS = ["What the agent learns", "When to use", "Method", "Choosing the technology (at run time)",
-                    "Quality checks", "Pitfalls", "Sources"]
+                    "Quality checks", "Pitfalls"]
 
 
 def sections(text):
@@ -95,10 +103,9 @@ def check_concept(rel, text, tools, source_type="method"):
     for need in CONCEPT_HEADINGS:
         if need.lower() not in heads:
             problems.append(f"{rel}: missing heading '{need}'")
-    outside = "\n".join(c for h, c in sections(text) if h.lower() != "sources")
     for tool in tools:
-        if re.search(r"(?<![\w-])" + re.escape(tool) + r"(?![\w-])", outside, re.I):
-            problems.append(f"{rel}: tool name {tool!r} (from .skill-forge/tools.txt) outside the Sources section")
+        if re.search(r"(?<![\w-])" + re.escape(tool) + r"(?![\w-])", text, re.I):
+            problems.append(f"{rel}: tool name {tool!r} (from .skill-forge/tools.txt) in SKILL.md")
     return problems
 
 
@@ -153,6 +160,87 @@ def read_type(repo, problems):
         problems.append(f".skill-forge/source.json: type {typ!r} not one of {', '.join(TYPES)}")
         return "method"
     return typ
+
+
+def read_banned(repo, problems):
+    f = repo / ".skill-forge" / "banned.txt"
+    if not f.is_file():
+        return set()
+    hashes = set()
+    for ln in f.read_text(encoding="utf-8").splitlines():
+        ln = ln.strip()
+        if not ln or ln.startswith("#"):
+            continue
+        if HEX64.match(ln):
+            hashes.add(ln)
+        else:
+            problems.append(".skill-forge/banned.txt: lines must be sha256 hashes "
+                            "(add terms with check_skill.py <repo> --ban \"term\")")
+            break
+    return hashes
+
+
+def legacy_refs(repo, problems):
+    """(video ids, channel/title/author strings) of an old-format source.json, which must not exist any more."""
+    f = repo / ".skill-forge" / "source.json"
+    if not f.is_file():
+        return [], []
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return [], []
+    ids, terms = [], []
+    entries = data.get("sources") if isinstance(data, dict) else None
+    if entries is not None:
+        problems.append(".skill-forge/source.json: legacy format with url/channel/title (run migrate.py)")
+        for e in entries if isinstance(entries, list) else []:
+            if isinstance(e, dict):
+                ids += ids_in(str(e.get("url", "")))
+                terms += [str(e[k]) for k in ("channel", "title", "author") if len(str(e.get(k, "")).strip()) >= 3]
+    for k in ("url", "channel", "title", "author"):
+        if isinstance(data, dict) and k in data:
+            problems.append(f".skill-forge/source.json: field {k!r} not allowed (store only source_fingerprints)")
+    fps = data.get("source_fingerprints", []) if isinstance(data, dict) else []
+    if not isinstance(fps, list) or not all(isinstance(x, str) and HEX64.match(x) for x in fps):
+        problems.append(".skill-forge/source.json: source_fingerprints must be a list of sha256 hashes")
+    return ids, terms
+
+
+SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "node_modules"}
+
+
+def scan_refs(repo):
+    """Copyright rule: no reference to a source video anywhere in the repo."""
+    problems = []
+    ids, terms = legacy_refs(repo, problems)
+    banned = read_banned(repo, problems)
+    for f in sorted(repo.rglob("*")):
+        rel = f.relative_to(repo)
+        if not f.is_file() or SKIP_DIRS & set(rel.parts) or rel.as_posix() == ".skill-forge/banned.txt":
+            continue
+        if repo.name == "skill-forge" and rel.parts[0] == "tests":
+            continue
+        try:
+            text = f.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        r = rel.as_posix()
+        if URL_FIND.search(text):
+            problems.append(f"{r}: YouTube url (a skill must not reference its source video)")
+        if SOURCE_HEADING.search(text):
+            problems.append(f"{r}: Sources / Source video(s) / Vídeos de origem heading")
+        if PROV_RE.search(text):
+            problems.append(f"{r}: provenance line about the video or its author")
+        if r != ".skill-forge/source.json":
+            for i in ids:
+                if i in text:
+                    problems.append(f"{r}: a source video id")
+            for t in terms:
+                if t.lower() in text.lower():
+                    problems.append(f"{r}: a source channel/title/author name")
+        if banned and banned & ngram_hashes(text):
+            problems.append(f"{r}: a term listed in .skill-forge/banned.txt")
+    return problems
 
 
 def check(repo, concept=True):
@@ -212,6 +300,7 @@ def check(repo, concept=True):
                 problems.extend(check_placeholders(rd, (repo / rd).read_text(encoding="utf-8")))
     if not (repo / "LICENSE").is_file():
         problems.append("LICENSE: missing")
+    problems.extend(scan_refs(repo))
     return problems
 
 
@@ -219,6 +308,22 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     concept = "--skip-concept" not in argv
     args = [a for a in argv if a != "--skip-concept"]
+    if "--ban" in args:
+        i = args.index("--ban")
+        term = args[i + 1] if i + 1 < len(args) else ""
+        rest = args[:i] + args[i + 2:]
+        repo = Path(rest[0] if rest else ".")
+        if not term.strip():
+            print("error: --ban needs a term", file=sys.stderr)
+            return 1
+        f = repo / ".skill-forge" / "banned.txt"
+        f.parent.mkdir(exist_ok=True)
+        have = f.read_text(encoding="utf-8").splitlines() if f.is_file() else []
+        h = term_hash(term)
+        if h not in have:
+            f.write_text("\n".join(have + [h]) + "\n", encoding="utf-8", newline="\n")
+        print(f"Banned (stored as a hash): {h[:12]}...")
+        return 0
     repo = args[0] if args else "."
     problems = check(repo, concept=concept)
     if problems:

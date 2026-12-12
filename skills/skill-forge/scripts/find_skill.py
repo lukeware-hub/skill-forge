@@ -4,31 +4,20 @@
 Usage: find_skill.py URL_OR_ID [URL_OR_ID ...] [keyword ...]
 
 Lists the skill-* repos of the owner, reads .skill-forge/source.json, README.md and skills/*/SKILL.md of each through
-`gh api` and looks for the video ids. Prints JSON {url_hits, concept_hits, errors}.
+`gh api` and looks for the private fingerprint of each video (sha256 of "yt:<id>", as source.json stores it) and, for legacy
+repos, the raw id. Prints JSON {url_hits, concept_hits, errors}.
 Exit 0: found nothing. 2: a URL hit. 3: only a concept hit. 1: gh failed (never read that as "not found").
 """
 import argparse
 import base64
 import json
-import re
 import subprocess
 import sys
 
+from refs import extract_id, fingerprint
+
 OWNER = "lukeware-hub"
 FILES = [".skill-forge/source.json", "README.md"]
-ID_RE = r"[\w-]{11}"
-URL_RES = [r"[?&]v=(" + ID_RE + ")", r"youtu\.be/(" + ID_RE + ")",
-           r"/(?:shorts|live|embed|v)/(" + ID_RE + ")"]
-
-
-def extract_id(arg):
-    arg = arg.strip()
-    for rx in URL_RES:
-        m = re.search(rx, arg)
-        if m:
-            return m.group(1)
-    # a bare token is an id only if it is not a plain lowercase word (so keywords are not taken for ids)
-    return arg if re.fullmatch(ID_RE, arg) and not arg.islower() else None
 
 
 def run_gh(args):
@@ -90,7 +79,7 @@ def find(ids, keywords, gh=run_gh):
             if e:
                 result["errors"].append(e)
             for i in ids:
-                if i in body and not any(h["id"] == i and h["repo"] == r["name"] for h in result["url_hits"]):
+                if (i in body or fingerprint(i) in body) and not any(h["id"] == i and h["repo"] == r["name"] for h in result["url_hits"]):
                     result["url_hits"].append({"id": i, "repo": r["name"], "file": path})
     if result["url_hits"]:
         return result, 2

@@ -7,10 +7,12 @@ import re
 import sys
 from pathlib import Path
 
+from refs import extract_id, fingerprint
+
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 REPO_RE = re.compile(r"^skill-[a-z0-9-]+$")
 GITIGNORE = "__pycache__/\n*.pyc\n.pytest_cache/\n"
-FORGE_VERSION = "0.2.2"
+FORGE_VERSION = "0.3.0"
 TYPES = ["method", "tool-tutorial", "tips-list", "lecture", "coding"]
 TYPE_NOTES = {
     "method": "One concept skill with tool-neutral steps: no product, vendor, model or app names in the steps; "
@@ -21,10 +23,10 @@ TYPE_NOTES = {
     "lecture": "One skill per coherent method, or one bundle skill with a tips index. Tool-neutral steps.",
     "coding": "Steps include code and commands; hold the code snippets in references/examples.md.",
 }
-OTHER_OPTIONS = ("## Other options\n\nTools or ways to reach the same result besides the one in the video, "
+OTHER_OPTIONS = ("## Other options\n\nTools or ways to reach the same result besides the main one, "
                  "each with a date; the user chooses at run time.")
-TOOLS_TXT = ("# Tool, product, vendor and model names seen in the source video, one per line.\n"
-             "# check_skill.py fails if any appears in SKILL.md outside the Sources section.\n")
+TOOLS_TXT = ("# Tool, product, vendor and model names to keep out of SKILL.md steps, one per line.\n"
+             "# check_skill.py fails if any appears in SKILL.md.\n")
 
 
 def render(text, values, as_json=False):
@@ -45,14 +47,13 @@ def parse(argv):
     p.add_argument("--summary", help="short human summary for plugin.json, marketplace.json and the README "
                                      "(default: the description)")
     p.add_argument("--summary-pt", help="the same summary in Portuguese for README.pt-BR.md (default: --summary)")
-    p.add_argument("--source", action="append", default=[], metavar="URL|CHANNEL",
-                   help="source video as 'url|channel name', repeatable")
-    p.add_argument("--source-url", action="append", default=[], help="source video url only, repeatable")
+    p.add_argument("--video", action="append", default=[], metavar="URL",
+                   help="source video url, repeatable; used only to compute a private fingerprint, never written")
     p.add_argument("--type", default="method", choices=TYPES, dest="source_type",
                    help="kind of source: method (default), tool-tutorial, tips-list, lecture, coding")
     p.add_argument("--out", required=True, help="folder to create")
     p.add_argument("--version", default="0.1.0")
-    p.add_argument("--date", default=datetime.date.today().isoformat(), help="date of the sources (default: today)")
+    p.add_argument("--date", default=datetime.date.today().isoformat(), help="date of the sources (default: today); its month dates the examples")
     p.add_argument("--force", action="store_true", help="write into a non-empty folder")
     args = p.parse_args(argv)
     if not REPO_RE.match(args.repo):
@@ -68,9 +69,14 @@ def main(argv=None):
     if out.exists() and any(out.iterdir()) and not args.force:
         print(f"error: {out} exists and is not empty (use --force)", file=sys.stderr)
         return 1
-    sources = [s.partition("|")[::2] for s in args.source] + [(u, "") for u in args.source_url]
-    lines = [f"- <{u.strip()}> ({c.strip()})" if c.strip() else f"- <{u.strip()}>" for u, c in sources]
-    plural = len(sources) >= 2
+    fingerprints = []
+    for url in args.video:
+        vid = extract_id(url)
+        if not vid:
+            print("error: --video needs a YouTube video url or id", file=sys.stderr)
+            return 1
+        if fingerprint(vid) not in fingerprints:
+            fingerprints.append(fingerprint(vid))
     summary = args.summary or args.description
     values = {
         "repo": args.repo,
@@ -79,13 +85,10 @@ def main(argv=None):
         "version": args.version,
         "summary": summary,
         "summary_pt": args.summary_pt or summary,
-        "source_heading": "Source videos" if plural else "Source video",
-        "source_heading_pt": "Vídeos de origem" if plural else "Vídeo de origem",
-        "date": args.date,
+        "month": args.date[:7],
         "type": args.source_type,
         "type_note": TYPE_NOTES[args.source_type],
         "other_options": OTHER_OPTIONS if args.source_type == "tool-tutorial" else "",
-        "source_urls": "\n".join(lines) if lines else "- (none)",
     }
     files = {
         ".claude-plugin/plugin.json": ("plugin.json.tmpl", True),
@@ -105,9 +108,7 @@ def main(argv=None):
         dest.write_text(body, encoding="utf-8", newline="\n")
     (out / ".skill-forge").mkdir(exist_ok=True)
     (out / ".skill-forge" / "tools.txt").write_text(TOOLS_TXT, encoding="utf-8", newline="\n")
-    today = values["date"]
-    source_json = {"type": args.source_type,
-                   "sources": [{"url": u.strip(), "channel": c.strip(), "date": today} for u, c in sources],
+    source_json = {"type": args.source_type, "source_fingerprints": fingerprints, "date": args.date,
                    "forge_version": FORGE_VERSION}
     (out / ".skill-forge" / "source.json").write_text(json.dumps(source_json, indent=2, ensure_ascii=False) + "\n",
                                                       encoding="utf-8", newline="\n")

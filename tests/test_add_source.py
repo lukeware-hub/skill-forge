@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import pytest
@@ -5,12 +6,18 @@ import pytest
 import add_source
 import scaffold
 
+ID1, ID2 = "abc123def45", "ghi678jkl90"
+
+
+def fp(i):
+    return hashlib.sha256(f"yt:{i}".encode()).hexdigest()
+
 
 @pytest.fixture
 def repo(tmp_path):
     out = tmp_path / "skill-demo"
     scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "Use when demo.",
-                   "--source", "https://www.youtube.com/watch?v=abc123|Chan A", "--out", str(out)])
+                   "--video", f"https://www.youtube.com/watch?v={ID1}", "--out", str(out)])
     return out
 
 
@@ -18,45 +25,46 @@ def jload(p):
     return json.loads(p.read_text(encoding="utf-8"))
 
 
-def test_adds_source_and_bumps_minor(repo):
-    assert add_source.main([str(repo), "--url", "https://youtu.be/def456", "--channel", "Chan B"]) == 0
-    src = jload(repo / ".skill-forge/source.json")
-    assert [s["url"] for s in src["sources"]] == ["https://www.youtube.com/watch?v=abc123",
-                                                  "https://youtu.be/def456"]
-    assert src["sources"][1]["channel"] == "Chan B" and src["sources"][1]["date"]
+def snapshot(r):
+    return {p: p.read_bytes() for p in r.rglob("*") if p.is_file()}
+
+
+def test_adds_fingerprint_and_bumps_minor(repo):
+    assert add_source.main([str(repo), "--url", f"https://youtu.be/{ID2}"]) == 0
+    assert jload(repo / ".skill-forge/source.json")["source_fingerprints"] == [fp(ID1), fp(ID2)]
     assert jload(repo / ".claude-plugin/plugin.json")["version"] == "0.2.0"
     assert jload(repo / ".claude-plugin/marketplace.json")["plugins"][0]["version"] == "0.2.0"
     changelog = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
     assert changelog.index("## 0.2.0") < changelog.index("## 0.1.0")
-    assert "https://youtu.be/def456" in changelog
-    en = (repo / "README.md").read_text(encoding="utf-8")
-    pt = (repo / "README.pt-BR.md").read_text(encoding="utf-8")
-    assert "## Source videos" in en and "## Vídeos de origem" in pt
-    assert "- <https://youtu.be/def456> (Chan B)" in en and "- <https://youtu.be/def456> (Chan B)" in pt
-    skill = (repo / "skills/demo/SKILL.md").read_text(encoding="utf-8")
-    assert "- <https://youtu.be/def456> (Chan B)" in skill
-    assert skill.index("def456") < skill.index("Method summarised in own words")
-    assert "\r" not in en
+    assert "Improved from a new source." in changelog
+    for f in repo.rglob("*"):
+        if f.is_file():
+            text = f.read_text(encoding="utf-8")
+            assert ID2 not in text and "youtu.be" not in text, f.name
+    assert "\r" not in changelog
 
 
 def test_refuses_duplicate_by_video_id(repo, capsys):
-    before = (repo / "README.md").read_text(encoding="utf-8")
-    assert add_source.main([str(repo), "--url", "https://youtu.be/abc123"]) == 1
+    before = snapshot(repo)
+    assert add_source.main([str(repo), "--url", f"https://youtu.be/{ID1}"]) == 1
     assert "already" in capsys.readouterr().err
-    assert (repo / "README.md").read_text(encoding="utf-8") == before
-    assert jload(repo / ".claude-plugin/plugin.json")["version"] == "0.1.0"
+    assert snapshot(repo) == before
+
+
+def test_refuses_url_without_id(repo, capsys):
+    assert add_source.main([str(repo), "--url", "https://example.com/a"]) == 1
+    assert "no YouTube video id" in capsys.readouterr().err
+
+
+def test_refuses_legacy_source_json(repo, capsys):
+    (repo / ".skill-forge/source.json").write_text(json.dumps({"type": "method", "sources": []}), encoding="utf-8")
+    assert add_source.main([str(repo), "--url", f"https://youtu.be/{ID2}"]) == 1
+    assert "migrate" in capsys.readouterr().err
 
 
 def test_missing_source_json_is_an_error(repo, capsys):
     (repo / ".skill-forge/source.json").unlink()
-    assert add_source.main([str(repo), "--url", "https://youtu.be/zzz"]) == 1
-
-
-def test_video_id():
-    assert add_source.video_id("https://www.youtube.com/watch?v=abc_1-2&t=3") == "abc_1-2"
-    assert add_source.video_id("https://youtu.be/abc?si=1") == "abc"
-    assert add_source.video_id("https://www.youtube.com/shorts/xyz") == "xyz"
-    assert add_source.video_id("https://example.com/a") is None
+    assert add_source.main([str(repo), "--url", f"https://youtu.be/{ID2}"]) == 1
 
 
 def test_bump_minor():

@@ -1,13 +1,22 @@
 # Changelog
 
+## 0.3.0
+
+- Copyright rule: a generated skill holds NO reference to its source video: no video url or id, no channel, title or author name, no quotes, in any file (`SKILL.md`, `references/examples.md`, READMEs, CHANGELOG, `plugin.json`, `marketplace.json`) and none in release notes, the repo description or commit messages. The skill teaches the method in its own words only.
+- `.skill-forge/source.json` no longer stores url, channel or title: it keeps `source_fingerprints` (sha256 of "yt:" plus the video id, a one-way hash that is not a reference), the type, a date and the forge version. `scaffold.py --video <url>` (repeatable) replaces `--source` and `--source-url` and is used only to compute the fingerprints. The generated files have no Sources section and no provenance line; examples are labelled "(example, as of YYYY-MM)" and "may be outdated".
+- `find_skill.py` compares the fingerprints of the given links with `source_fingerprints` (raw ids still match legacy repos). `add_source.py` records a fingerprint, refuses a duplicate, bumps the minor version and writes "Improved from a new source." in the CHANGELOG.
+- New `migrate.py` behaviour: converts a legacy repo, computing fingerprints and then removing every YouTube url, Sources section, provenance line, video id line and channel or title mention it can detect; `--dry-run` lists what it would remove; idempotent. The hashes of removed channel and title names go to `.skill-forge/banned.txt`.
+- `check_skill.py` now fails on any youtube.com or youtu.be url, a video id or channel name from a legacy `source.json`, a "Sources" / "Source video(s)" / "Vídeos de origem" heading, the old provenance line, and any term listed (as a sha256) in `.skill-forge/banned.txt`; `check_skill.py <repo> --ban "term"` adds a term. The tool-name ban now covers the whole `SKILL.md`.
+- `SKILL.md` of skill-forge: states the rule, keeps the notes outside the repo, release notes, descriptions and commit messages name no video; handling of a video with no usable transcript; run-time "Other options" for tool tutorials; language, version and dependencies stated for coding skills; layout of the tips index and "advice only" tips. README: nothing is published without the user's yes, then always a release and a tag.
+
 ## 0.2.2
 
-- `migrate.py` fixed: it now recognises the provenance line in every form (EN singular and plural, pt-BR singular and plural, any case), so a repo already in the current format gets no duplicate line, no version bump and no CHANGELOG entry. New `--dry-run` prints the planned changes and writes nothing.
+- `migrate.py` fixed: it recognised the old provenance note in every form, so a repo already in the current format got no duplicate line, no version bump and no CHANGELOG entry. New `--dry-run` prints the planned changes and writes nothing.
 
 ## 0.2.1
 
 - Step 0 (dedup) fixed: new `scripts/find_skill.py` replaces `gh search code` (which broke on video ids that start with "-" and returned nothing for repos that are not indexed). It lists the `skill-*` repos, reads `.skill-forge/source.json`, `README.md` and `skills/*/SKILL.md` through `gh api` and prints JSON `{url_hits, concept_hits, errors}`; exit 0 nothing found, 2 URL hit, 3 concept hit only, 1 `gh` failure (a failed search is "unknown", never "not found").
-- New `scripts/migrate.py` upgrades a skill made before 0.2: writes `.skill-forge/source.json` from the Sources section, adds Cowork to the README Requirements and Option D (EN and PT), adds the provenance line, bumps the minor version and writes a CHANGELOG entry; idempotent; lists the stages that still lack "Agent does:" instead of inventing them.
+- New `scripts/migrate.py` upgrades a skill made before 0.2: writes `.skill-forge/source.json`, adds Cowork to the README Requirements and Option D (EN and PT), bumps the minor version and writes a CHANGELOG entry; idempotent; lists the stages that still lack "Agent does:" instead of inventing them.
 - `scaffold.py --date` sets the date in `source.json` (default today); `SKILL.md` and its template state the "(forge advice)" rule more precisely: mark every sentence the source does not support.
 
 ## 0.2.0
@@ -15,8 +24,8 @@
 - Classify the source before extraction: `method`, `tool-tutorial`, `tips-list`, `lecture`, `coding`. The type lives in the new `.skill-forge/source.json` (type, sources with url, channel and date, forge version); `scaffold.py --type` writes it and `check_skill.py` reads it: the tool-name ban applies only to method, tips-list and lecture; a tool-tutorial must have an "Other options" section.
 - The agent does the work: every stage of a generated skill has "Agent does:", "Person does:" and "If no tool is available:" lines; `check_skill.py` requires "Agent does:" in each "### Stage" block.
 - Claude Cowork: generated READMEs list Claude Cowork and add "Option D: Claude desktop app / Cowork" (the menu path may change); `check_skill.py` requires "Cowork" in the README. The README states that the forge itself needs a terminal with git, gh, python and the claude CLI.
-- Dedup and improve: new step 0 checks `lukeware-hub` for the video id and for a skill of the same concept; a known URL stops, a known concept is improved. New `scripts/add_source.py` adds a source to `source.json` and the Sources sections, bumps the minor version in plugin.json, marketplace.json and the CHANGELOG, and refuses a duplicate URL.
-- Fidelity: Method bullets that are not from the video end with "(forge advice)"; new `templates/fidelity-review.md` (a separate subagent lists lost, distorted and invented items, required before publishing); Sources sections state that the method is summarised in own words and the video belongs to its author.
+- Dedup and improve: new step 0 checks `lukeware-hub` for the video id and for a skill of the same concept; a known URL stops, a known concept is improved. New `scripts/add_source.py` adds a source to `source.json`, bumps the minor version in plugin.json, marketplace.json and the CHANGELOG, and refuses a duplicate URL.
+- Fidelity: Method bullets that are not from the video end with "(forge advice)"; new `templates/fidelity-review.md` (a separate subagent lists lost, distorted and invented items, required before publishing); generated skills carried a provenance note saying the method is summarised in own words and a provenance note was added to the sources sections (removed in 0.3.0).
 - `check_skill.py` refuses unfilled template text in `SKILL.md`, `README.md`, `README.pt-BR.md` and `references/examples.md`: unreplaced `{{...}}`, `<name>`-style placeholders, empty "Goal:"/"Agent does:"-type fields, template HTML comments and the template guidance sentences. Skipped for skill-forge itself and with `--skip-concept`.
 
 ## 0.1.1

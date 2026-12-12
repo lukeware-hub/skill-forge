@@ -4,7 +4,7 @@ You compare a generated skill with the note(s) of the source video(s). You did n
 
 Read:
 
-1. The note(s) of the video(s): `<note path(s)>`.
+1. The note(s) of the video(s): `<note path(s)>`. The notes stay OUTSIDE the skill repo; never copy them or any reference to the video into it.
 2. The skill: `skills/<skill>/SKILL.md` and `skills/<skill>/references/examples.md` in `<repo folder>`.
 
 Report three lists, each item with a short quote or pointer to where you found it:

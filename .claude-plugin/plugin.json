@@ -1,6 +1,6 @@
 {
   "name": "skill-forge",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Skill that turns what a YouTube video teaches into a new Claude Code skill, published as its own skill-<topic> repo with a release and tag. Uses skill-video-notes for the transcript and skill-video-offline for frames.",
   "author": {
     "name": "lukeware-hub"
