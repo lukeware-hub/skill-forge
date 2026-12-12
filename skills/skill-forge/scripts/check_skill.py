@@ -135,7 +135,8 @@ def stage_blocks(text):
     return blocks
 
 
-WRITER_ONLY_RE = re.compile(r"mark with|an unmarked claim|structural lines|needs? no mark", re.I)
+WRITER_ONLY_RE = re.compile(
+    r"""mark with\s+["\u201c']?\(forge advice\)|an unmarked claim|structural lines \(|needs? no mark""", re.I)
 
 
 def check_concept(rel, text, tools, source_type="method", domain="general"):

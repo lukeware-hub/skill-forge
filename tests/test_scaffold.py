@@ -254,7 +254,7 @@ def test_generated_skill_has_reader_sentences_only_and_label(tmp_path):
     skill = (out / "skills/demo/SKILL.md").read_text(encoding="utf-8")
     assert "Lines ending in (forge advice) are guidance added beyond the original method." in skill
     assert "only hands the rest to the person." in skill
-    for phrase in ["Mark with", "an unmarked claim", "Structural lines", "need no mark"]:
+    for phrase in ['Mark with "(forge advice)"', "an unmarked claim", "Structural lines (", "need no mark"]:
         assert phrase not in skill, phrase
     assert "- Quality checks (forge advice unless stated):" in skill
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3
+
+- `check_skill.py` writer-only check narrowed to the exact writer phrases: `Mark with "(forge advice)"`, "an unmarked claim", "Structural lines (", "need no mark" and "needs no mark". Ordinary text such as "mark with a flag" no longer fails a generated skill.
+
 ## 0.4.2
 
 - The generated `SKILL.md` no longer carries writer-only instructions: the Method intro keeps the run-time sentence plus one reader sentence ("Lines ending in (forge advice) are guidance added beyond the original method."). The marking rule lives only in skill-forge's own `SKILL.md`. `check_skill.py` fails a generated `SKILL.md` that holds writer-only phrases ("Mark with", "an unmarked claim", "Structural lines", "need no mark").

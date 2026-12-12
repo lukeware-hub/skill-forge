@@ -405,12 +405,20 @@ def test_ban_title_ignores_short_windows_and_needs_three_words(repo, capsys):
     assert not any("banned.txt" in p for p in check_skill.check(repo))
 
 
-@pytest.mark.parametrize("phrase", ["Mark with", "An unmarked claim", "Structural lines", "needs no mark",
-                                    "need no mark"])
+@pytest.mark.parametrize("phrase", ['Mark with "(forge advice)"', "An unmarked claim", "Structural lines (",
+                                    "needs no mark", "need no mark"])
 def test_writer_only_phrase_in_generated_skill_fails(repo, phrase):
     f = repo / "skills/demo/SKILL.md"
     f.write_text(f.read_text(encoding="utf-8") + f"\n{phrase} is a writer instruction.\n", encoding="utf-8")
     assert any("writer-only" in p for p in check_skill.check(repo))
+
+
+@pytest.mark.parametrize("phrase", ["Mark with a flag", "Mark with care", "Structural lines of the plot",
+                                    "a structural lines check"])
+def test_ordinary_phrases_are_not_writer_only(repo, phrase):
+    f = repo / "skills/demo/SKILL.md"
+    f.write_text(f.read_text(encoding="utf-8") + f"\n{phrase} is ordinary text.\n", encoding="utf-8")
+    assert not any("writer-only" in p for p in check_skill.check(repo))
 
 
 def test_unfilled_stage_quality_checks_label_fails(repo):
