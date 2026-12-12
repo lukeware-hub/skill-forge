@@ -173,3 +173,11 @@ def test_templates_carry_agent_does_cowork_fidelity(tmp_path):
         assert "Cowork" in text and "Option D" in text or "Opção D" in text
         assert "Method summarised in own words" in text or "Método resumido" in text
     assert (scaffold.TEMPLATES / "fidelity-review.md").is_file()
+
+
+def test_date_arg_sets_source_date(tmp_path):
+    out = tmp_path / "skill-d"
+    assert scaffold.main(["--repo", "skill-d", "--skill", "d", "--description", "Use when d.",
+                          "--source", "https://youtu.be/abc123|C", "--date", "2026-01-02", "--out", str(out)]) == 0
+    assert json.loads((out / ".skill-forge/source.json").read_text())["sources"][0]["date"] == "2026-01-02"
+    assert "Método resumido com palavras próprias" in (out / "README.pt-BR.md").read_text(encoding="utf-8")

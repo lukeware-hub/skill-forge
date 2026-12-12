@@ -12,18 +12,18 @@ The forge itself runs in a terminal (Claude Code) with `git`, `gh`, `python` and
 
 ## 0. Dedup: is the link already a skill?
 
-Before anything else, with `gh` logged in:
+Before anything else, with `gh` logged in, run:
 
 ```
-gh repo list lukeware-hub --limit 200 --json name,description
-gh search code "<video id>" --owner lukeware-hub
+python <skill dir>/scripts/find_skill.py <url> [<url2> ...] [concept keywords]
 ```
 
-(or, without cloning, read `.skill-forge/source.json` of the candidate `skill-*` repos through `gh api repos/lukeware-hub/<repo>/contents/.skill-forge/source.json`).
+It lists the `skill-*` repos of `lukeware-hub`, reads `.skill-forge/source.json`, `README.md` and `skills/*/SKILL.md` of each through `gh api` and looks for the video ids (ids that start with "-" work). It prints JSON `{url_hits, concept_hits, errors}`. Exit code 0: nothing found. 2: a URL is already a source. 3: only a concept match (a repo whose name or description has a keyword). 1: `gh` failed. An empty or failed search (exit 1, or `errors` not empty) means "unknown": say so and ask the user; never read it as "not found". Do not use `gh search code` (it breaks on ids that start with "-" and does not index these repos).
 
-- The URL (same video id) is already in a skill's `source.json` -> STOP and say which skill. Do nothing else.
-- No hit, but a skill of the same concept exists -> offer to IMPROVE it instead of making a new one (recommended): clone it, read its `source.json`, then in step 3 merge the method from the new video, run `scripts/add_source.py <repo> --url <url> --channel <channel>` (adds the source to `source.json` and the Sources sections, bumps the minor version in `plugin.json` and `marketplace.json`, writes the CHANGELOG entry, refuses a duplicate URL), update `references/examples.md`, validate (step 5), then commit, push and `gh release create vX.Y.0`. Skip step 4 (scaffold).
-- Nothing close -> a new skill; go on.
+- Exit 2 (the video id is already in a skill) -> STOP and say which skill. Do nothing else.
+- Exit 3, or no hit but a skill of the same concept exists -> offer to IMPROVE it instead of making a new one (recommended): clone it, read its `source.json`, then in step 3 merge the method from the new video, run `scripts/add_source.py <repo> --url <url> --channel <channel>` (adds the source to `source.json` and the Sources sections, bumps the minor version in `plugin.json` and `marketplace.json`, writes the CHANGELOG entry, refuses a duplicate URL), update `references/examples.md`, validate (step 5), then commit, push and `gh release create vX.Y.0`. Skip step 4 (scaffold).
+- Improve an existing skill made before 0.2 (no `source.json`, no Cowork, no provenance line): first run `python <skill dir>/scripts/migrate.py <repo> [--type <type>] [--version X.Y.Z]`. It writes `.skill-forge/source.json` from the Sources section, adds Cowork to the README Requirements and Option D (EN and PT), adds the provenance line, bumps the minor version and writes a CHANGELOG entry; running it again changes nothing. It never invents "Agent does:" lines: it lists the stages that lack them, and you write those by hand.
+- Exit 0 and nothing close -> a new skill; go on.
 
 ## 1. Precheck
 
@@ -71,7 +71,7 @@ Write in your own words (never the transcript or long quotes):
 - (d) **The run-time technology choice step**: the generated skill lists the capability each stage needs, detects what the user already has, reads `references/examples.md`, offers those paths as a multiple-choice question (recommended first, with the reason), flags examples that look outdated, and the USER decides. If the user picks a new path that works, it offers to add it to `examples.md` (a later version of the skill, with release and tag).
 - (e) **The examples**: everything concrete from the video (tools, settings, code, commands, prompts) plus known alternatives, per stage, each with source and date, for `references/examples.md`.
 
-Every Method bullet that is not from the video ends with "(forge advice)", so advice added by the forge is never passed off as the video's.
+Mark every sentence of the Method that the source does not support (advice, extra steps, numbers, claims the forge added) with "(forge advice)" at its end; a sentence with no mark is taken as said in the source, so advice added by the forge is never passed off as the video's.
 
 Hard rule for `method`, `tips-list` and `lecture`: no product, vendor, model or app names in the steps of the generated `SKILL.md`. Concrete things (tools, settings, code, commands, prompt patterns) are welcome, but only in `skills/<skill>/references/examples.md`, never in the steps of `SKILL.md`. Write every tool name seen in the video, one per line, in `.skill-forge/tools.txt` of the new repo; `check_skill.py` fails if one appears in `SKILL.md` outside "Sources" (the ban applies only to `SKILL.md` and not to `tool-tutorial` or `coding`; `examples.md` may name tools).
 

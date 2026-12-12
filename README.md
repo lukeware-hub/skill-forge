@@ -27,7 +27,7 @@ Claude: Publicado: https://github.com/lukeware-hub/skill-<tema> (release v0.1.0)
 
 ## How it works
 
-0. **Dedup** (step 0): looks in `lukeware-hub` for the video id and for a skill of the same concept. A known link stops with the name of the skill that has it; a known concept is **improved** (`scripts/add_source.py` adds the video to `source.json` and the Sources sections, bumps the minor version, writes the CHANGELOG entry and refuses a duplicate URL; then examples, validation, release and tag) instead of making a new skill.
+0. **Dedup** (step 0): `scripts/find_skill.py` looks in `lukeware-hub` for the video id (in `source.json`, the READMEs and every `SKILL.md`) and for a skill of the same concept; a failed search means "unknown", never "not found". Older skills are upgraded first with `scripts/migrate.py`. A known link stops with the name of the skill that has it; a known concept is **improved** (`scripts/add_source.py` adds the video to `source.json` and the Sources sections, bumps the minor version, writes the CHANGELOG entry and refuses a duplicate URL; then examples, validation, release and tag) instead of making a new skill.
 1. **Prechecks** that `skill-video-notes` is installed and `gh` is logged in. If not, it shows the install commands and stops.
 2. **Reads each video** through `skill-video-notes` (Markdown note). It offers `skill-video-offline` only when the video depends on what is on screen.
 3. **Classifies the source** (`method`, `tool-tutorial`, `tips-list`, `lecture` or `coding`; stored in `.skill-forge/source.json`) and **extracts the concept** (what the agent learns, the method in tool-neutral stages, quality checks, pitfalls) in its own words, never copying the transcript, and proposes the repo name `skill-<concept>`, the skill name and the description. You choose from a multiple-choice question.
@@ -157,7 +157,7 @@ python skills/skill-forge/scripts/check_skill.py .
 claude plugin validate .
 ```
 
-The tests cover the scaffold (every `--type`, `source.json`, bad repo name, existing folder), `add_source.py` and every check of `check_skill.py`, which also
+The tests cover the scaffold (every `--type`, `source.json`, bad repo name, existing folder), `add_source.py`, `find_skill.py`, `migrate.py` and every check of `check_skill.py`, which also
 passes on this repo.
 
 ## License

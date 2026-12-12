@@ -10,7 +10,7 @@ from pathlib import Path
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 REPO_RE = re.compile(r"^skill-[a-z0-9-]+$")
 GITIGNORE = "__pycache__/\n*.pyc\n.pytest_cache/\n"
-FORGE_VERSION = "0.2.0"
+FORGE_VERSION = "0.2.1"
 TYPES = ["method", "tool-tutorial", "tips-list", "lecture", "coding"]
 TYPE_NOTES = {
     "method": "One concept skill with tool-neutral steps: no product, vendor, model or app names in the steps; "
@@ -52,6 +52,7 @@ def parse(argv):
                    help="kind of source: method (default), tool-tutorial, tips-list, lecture, coding")
     p.add_argument("--out", required=True, help="folder to create")
     p.add_argument("--version", default="0.1.0")
+    p.add_argument("--date", default=datetime.date.today().isoformat(), help="date of the sources (default: today)")
     p.add_argument("--force", action="store_true", help="write into a non-empty folder")
     args = p.parse_args(argv)
     if not REPO_RE.match(args.repo):
@@ -80,7 +81,7 @@ def main(argv=None):
         "summary_pt": args.summary_pt or summary,
         "source_heading": "Source videos" if plural else "Source video",
         "source_heading_pt": "Vídeos de origem" if plural else "Vídeo de origem",
-        "date": datetime.date.today().isoformat(),
+        "date": args.date,
         "type": args.source_type,
         "type_note": TYPE_NOTES[args.source_type],
         "other_options": OTHER_OPTIONS if args.source_type == "tool-tutorial" else "",

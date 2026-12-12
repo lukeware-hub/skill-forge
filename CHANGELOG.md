@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Step 0 (dedup) fixed: new `scripts/find_skill.py` replaces `gh search code` (which broke on video ids that start with "-" and returned nothing for repos that are not indexed). It lists the `skill-*` repos, reads `.skill-forge/source.json`, `README.md` and `skills/*/SKILL.md` through `gh api` and prints JSON `{url_hits, concept_hits, errors}`; exit 0 nothing found, 2 URL hit, 3 concept hit only, 1 `gh` failure (a failed search is "unknown", never "not found").
+- New `scripts/migrate.py` upgrades a skill made before 0.2: writes `.skill-forge/source.json` from the Sources section, adds Cowork to the README Requirements and Option D (EN and PT), adds the provenance line, bumps the minor version and writes a CHANGELOG entry; idempotent; lists the stages that still lack "Agent does:" instead of inventing them.
+- `scaffold.py --date` sets the date in `source.json` (default today); `SKILL.md` and its template state the "(forge advice)" rule more precisely: mark every sentence the source does not support.
+
 ## 0.2.0
 
 - Classify the source before extraction: `method`, `tool-tutorial`, `tips-list`, `lecture`, `coding`. The type lives in the new `.skill-forge/source.json` (type, sources with url, channel and date, forge version); `scaffold.py --type` writes it and `check_skill.py` reads it: the tool-name ban applies only to method, tips-list and lecture; a tool-tutorial must have an "Other options" section.

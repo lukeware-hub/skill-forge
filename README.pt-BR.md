@@ -27,7 +27,7 @@ Claude: Publicado: https://github.com/lukeware-hub/skill-<conceito> (release v0.
 
 ## Como funciona
 
-0. **Dedup** (passo 0): procura em `lukeware-hub` o id do vídeo e uma skill do mesmo conceito. Link já conhecido para e diz qual skill o tem; conceito já conhecido é **melhorado** (`scripts/add_source.py` adiciona o vídeo ao `source.json` e às seções de fontes, sobe a versão menor, escreve o CHANGELOG e recusa URL repetida; depois exemplos, validação, release e tag) em vez de criar skill nova.
+0. **Dedup** (passo 0): `scripts/find_skill.py` procura em `lukeware-hub` o id do vídeo (em `source.json`, nos READMEs e em cada `SKILL.md`) e uma skill do mesmo conceito; busca que falha significa "desconhecido", nunca "não achou". Skills antigas são atualizadas antes com `scripts/migrate.py`. Link já conhecido para e diz qual skill o tem; conceito já conhecido é **melhorado** (`scripts/add_source.py` adiciona o vídeo ao `source.json` e às seções de fontes, sobe a versão menor, escreve o CHANGELOG e recusa URL repetida; depois exemplos, validação, release e tag) em vez de criar skill nova.
 1. **Confere** se o `skill-video-notes` está instalado e o `gh` está logado. Se não, mostra os comandos de instalação e para.
 2. **Lê cada vídeo** pelo `skill-video-notes` (nota em Markdown). Só oferece o `skill-video-offline` quando o vídeo depende do que aparece na tela.
 3. **Classifica a fonte** (`method`, `tool-tutorial`, `tips-list`, `lecture` ou `coding`; guardado em `.skill-forge/source.json`) e **extrai o conceito** (o que o agente aprende, o método em etapas neutras de tecnologia, verificações de qualidade, armadilhas) com palavras próprias, sem copiar a transcrição, e propõe o nome do repo `skill-<conceito>`, o nome da skill e a descrição. Você escolhe em uma pergunta de múltipla escolha.
@@ -157,7 +157,7 @@ python skills/skill-forge/scripts/check_skill.py .
 claude plugin validate .
 ```
 
-Os testes cobrem o esqueleto (cada `--type`, `source.json`, caminho feliz, nome de repo inválido, pasta existente) o `add_source.py` e cada verificação do `check_skill.py`,
+Os testes cobrem o esqueleto (cada `--type`, `source.json`, caminho feliz, nome de repo inválido, pasta existente) o `add_source.py`, o `find_skill.py`, o `migrate.py` e cada verificação do `check_skill.py`,
 que também passa neste repo.
 
 ## Licença
