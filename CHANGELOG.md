@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- skill-forge works for any subject: a generated skill is no longer limited to video making.
+- Integration skills: a generated skill may hold `scripts/` (standard library first) with tests under `tests/`, and an `## Integrations` section (capability, provider chosen at run time, authentication through environment variables only, rate limits, failure handling). `scaffold.py --with-scripts` creates `scripts/`, `tests/` with a pytest example, the section and the `.env` entries of `.gitignore`.
+- `check_skill.py` fails on anything that looks like a secret (`sk-` keys, AWS `AKIA` ids, `ghp_` and `xox` tokens, a literal value in `api_key = "..."`, a committed `.env` file) and requires a `tests/` folder with a test when `scripts/` exists, and the Integrations section.
+- Sensitive domains: the forge classifies the domain too (`general`, `finance`, `health`, `legal`, `safety-critical`; `scaffold.py --domain`, stored as `domain` in `source.json`). Anything but `general` adds a `## Safety` section (not professional advice, information and scenarios with the user deciding, source and date for every number, uncertainty flagged, a qualified professional for high stakes), required by `check_skill.py`.
+- Real-world actions: the generated `SKILL.md` carries the rule that nothing with an external effect runs without an explicit yes in chat, read-only or sandbox by default. `check_skill.py` requires a "Confirm with the person before:" line in a stage that uses the words order, trade, buy, sell, pay, transfer, send, publish or delete.
+- `SKILL.md` steps and both READMEs updated, with a finance skill and an API skill as examples.
+
 ## 0.3.0
 
 - Copyright rule: a generated skill holds NO reference to its source video: no video url or id, no channel, title or author name, no quotes, in any file (`SKILL.md`, `references/examples.md`, READMEs, CHANGELOG, `plugin.json`, `marketplace.json`) and none in release notes, the repo description or commit messages. The skill teaches the method in its own words only.

@@ -12,7 +12,63 @@ from refs import extract_id, fingerprint
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 REPO_RE = re.compile(r"^skill-[a-z0-9-]+$")
 GITIGNORE = "__pycache__/\n*.pyc\n.pytest_cache/\n"
-FORGE_VERSION = "0.3.0"
+SCRIPTS_GITIGNORE = ".env\n.env.*\n!.env.example\n"
+DOMAINS = ["general", "finance", "health", "legal", "safety-critical"]
+SAFETY = """## Safety
+
+This skill works in a sensitive domain ({domain}).
+
+- It is not professional advice. It never gives personalised buy, sell, treatment or legal recommendations framed as advice: it presents information, criteria and scenarios, and the user decides.
+- Every number shown comes with its data source and its date.
+- Uncertainty is flagged, never hidden.
+- For high stakes, the agent suggests a qualified professional."""
+INTEGRATIONS = """## Integrations
+
+Credentials come from environment variables only: name the variable, never write a value in any file. Scripts live in `scripts/` (standard library first) and their tests in `tests/`.
+
+### Integration: <capability>
+
+- Capability: <what the external service must do>
+- Provider: chosen at run time from the options in `references/examples.md`; the user decides.
+- Auth: environment variable <NAME_OF_VARIABLE>, never a value in any file.
+- Rate limits: <limits and how the scripts respect them>
+- Failure handling: <timeouts, retries, and what the agent tells the person when the service fails>
+- Mode: read-only, sandbox or paper mode by default."""
+EXAMPLE_SCRIPT = '''"""Example script (standard library only). Replace it with the real integration code."""
+import os
+
+
+def api_key(var="SERVICE_API_KEY"):
+    """Read a credential from the environment; never hard-code it."""
+    value = os.environ.get(var)
+    if not value:
+        raise RuntimeError(f"set the environment variable {var}")
+    return value
+'''
+EXAMPLE_TEST = '''import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skills" / "SKILL_NAME" / "scripts"))
+import example  # noqa: E402
+
+
+def test_api_key_comes_from_the_environment(monkeypatch):
+    monkeypatch.setenv("SERVICE_API_KEY", "from-env")
+    assert example.api_key() == "from-env"
+
+
+def test_missing_variable_is_an_error(monkeypatch):
+    monkeypatch.delenv("SERVICE_API_KEY", raising=False)
+    with pytest.raises(RuntimeError):
+        example.api_key()
+'''
+ACTION_RULE = ("Never execute an action with an external effect (an order or trade, a payment or transfer, a message sent, "
+               "something published, deleted or written to an account) without an explicit yes in chat for that action; "
+               "a stage that has such an effect carries a \"Confirm with the person before:\" line. Prefer read-only, "
+               "sandbox or paper modes by default.")
+FORGE_VERSION = "0.4.0"
 TYPES = ["method", "tool-tutorial", "tips-list", "lecture", "coding"]
 TYPE_NOTES = {
     "method": "One concept skill with tool-neutral steps: no product, vendor, model or app names in the steps; "
@@ -51,6 +107,12 @@ def parse(argv):
                    help="source video url, repeatable; used only to compute a private fingerprint, never written")
     p.add_argument("--type", default="method", choices=TYPES, dest="source_type",
                    help="kind of source: method (default), tool-tutorial, tips-list, lecture, coding")
+    p.add_argument("--domain", default="general", choices=DOMAINS,
+                   help="sensitive domain: general (default), finance, health, legal, safety-critical; "
+                        "anything but general adds a Safety section")
+    p.add_argument("--with-scripts", action="store_true",
+                   help="create scripts/ (stdlib-first code), tests/ with a pytest example, an Integrations section "
+                        "and .env entries in .gitignore")
     p.add_argument("--out", required=True, help="folder to create")
     p.add_argument("--version", default="0.1.0")
     p.add_argument("--date", default=datetime.date.today().isoformat(), help="date of the sources (default: today); its month dates the examples")
@@ -88,6 +150,9 @@ def main(argv=None):
         "month": args.date[:7],
         "type": args.source_type,
         "type_note": TYPE_NOTES[args.source_type],
+        "action_rule": ACTION_RULE,
+        "safety": SAFETY.format(domain=args.domain) if args.domain != "general" else "",
+        "integrations": INTEGRATIONS if args.with_scripts else "",
         "other_options": OTHER_OPTIONS if args.source_type == "tool-tutorial" else "",
     }
     files = {
@@ -109,10 +174,18 @@ def main(argv=None):
     (out / ".skill-forge").mkdir(exist_ok=True)
     (out / ".skill-forge" / "tools.txt").write_text(TOOLS_TXT, encoding="utf-8", newline="\n")
     source_json = {"type": args.source_type, "source_fingerprints": fingerprints, "date": args.date,
-                   "forge_version": FORGE_VERSION}
+                   "forge_version": FORGE_VERSION, "domain": args.domain}
     (out / ".skill-forge" / "source.json").write_text(json.dumps(source_json, indent=2, ensure_ascii=False) + "\n",
                                                       encoding="utf-8", newline="\n")
-    (out / ".gitignore").write_text(GITIGNORE, encoding="utf-8", newline="\n")
+    gitignore = GITIGNORE + (SCRIPTS_GITIGNORE if args.with_scripts else "")
+    (out / ".gitignore").write_text(gitignore, encoding="utf-8", newline="\n")
+    if args.with_scripts:
+        scripts = out / "skills" / args.skill / "scripts"
+        scripts.mkdir(parents=True, exist_ok=True)
+        (scripts / "example.py").write_text(EXAMPLE_SCRIPT, encoding="utf-8", newline="\n")
+        (out / "tests").mkdir(exist_ok=True)
+        (out / "tests" / "test_example.py").write_text(EXAMPLE_TEST.replace("SKILL_NAME", args.skill),
+                                                       encoding="utf-8", newline="\n")
     print(f"Created {out}")
     return 0
 

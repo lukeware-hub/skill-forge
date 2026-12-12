@@ -15,6 +15,7 @@ Claude: Publicado: https://github.com/lukeware-hub/skill-<conceito> (release v0.
 
 - [Como funciona](#como-funciona)
 - [Sem amarra de tecnologia](#sem-amarra-de-tecnologia)
+- [Qualquer assunto](#qualquer-assunto-finanças-apis-código-o-que-for)
 - [Requisitos](#requisitos)
 - [Instalação](#instalação)
 - [Como usar](#como-usar)
@@ -54,6 +55,18 @@ Cada etapa de uma skill gerada diz o que o **agente faz** (arquivos, comandos, c
 ## Sem amarra de tecnologia
 
 Uma skill gerada nunca fica presa a uma ferramenta, modelo, fornecedor ou app. Ela guarda o **conceito**: o que o agente aprende a fazer, o método em etapas, por que cada etapa existe, as verificações de qualidade e as armadilhas. Cada etapa diz a *capacidade* de que precisa (por exemplo "um gerador de texto para vídeo que aceita uma imagem inicial"). **Na hora de rodar**, a skill gerada lista essas capacidades, detecta o que você já tem, lê o `references/examples.md` e oferece esses caminhos concretos em múltipla escolha (a recomendada primeiro, com o motivo, exemplos desatualizados sinalizados) e **você decide**. Um caminho novo que funcione pode ser adicionado ao `examples.md` numa versão posterior. O que é concreto no método (ferramentas, configurações, código, comandos, padrões de prompt) e as alternativas conhecidas ficam só no `references/examples.md`, marcados "(example, as of AAAA-MM)" e sem compromisso; a seção do README "Exemplos (podem estar desatualizados)" só aponta para ele. O `scripts/check_skill.py` garante isso: os nomes listados em `.skill-forge/tools.txt` não podem aparecer no `SKILL.md` no `SKILL.md`, e o `references/examples.md` precisa existir.
+
+## Qualquer assunto: finanças, APIs, código, o que for
+
+O forge funciona para qualquer tema que a fonte ensine, não só produção de vídeo. Além do tipo de fonte, ele classifica o **domínio** (`general`, `finance`, `health`, `legal` ou `safety-critical`, guardado como `domain` em `.skill-forge/source.json`; `scaffold.py --domain`) e decide se a skill precisa de **integrações** (`scaffold.py --with-scripts`).
+
+- **Domínios sensíveis.** Qualquer domínio diferente de `general` ganha uma seção `## Safety`: não é aconselhamento profissional; nada de recomendação personalizada de compra, venda, tratamento ou jurídica apresentada como conselho (ela apresenta informação, critérios e cenários e o usuário decide); fonte e data para cada número; incerteza sinalizada; sugestão de um profissional qualificado quando o risco é alto. O `check_skill.py` exige a seção.
+- **Integrações.** Uma skill pode trazer `scripts/` (biblioteca padrão primeiro) com testes em `tests/` e uma seção `## Integrations`: para cada API ou serviço externo, a capacidade, como o provedor é escolhido na hora (opções em `references/examples.md`, o usuário decide), autenticação **só por variáveis de ambiente** (o nome da variável, nunca o valor), limites de uso e tratamento de falhas. O `check_skill.py` falha com qualquer coisa que pareça segredo (chaves `sk-`, ids AWS `AKIA`, tokens `ghp_` e `xox`, valor literal em `api_key = "..."`, arquivo `.env` commitado) e exige uma pasta `tests/` com ao menos um teste quando existe `scripts/`. O `--with-scripts` cria `scripts/`, `tests/` com um exemplo de pytest e as entradas de `.env` no `.gitignore`.
+- **Ações no mundo real.** Um estágio com efeito externo (ordens, dinheiro, mensagens, publicar, apagar, gravar numa conta) traz uma linha "Confirm with the person before:"; a regra gerada é que nada executa sem um sim explícito no chat para aquela ação, com modo somente leitura, sandbox ou simulado como padrão. A checagem é uma heurística simples: um estágio que usa as palavras order, trade, buy, sell, pay, transfer, send, publish ou delete precisa conter essa linha.
+
+Exemplo 1, uma skill de finanças (domínio `finance`): a partir de uma fonte sobre ler os resultados trimestrais de uma empresa, o forge faz uma skill cujos estágios buscam os demonstrativos e calculam os indicadores, uma seção Integrations para o provedor de dados de mercado (escolhido na hora, a chave numa variável de ambiente), uma seção Safety e uma linha "Confirm with the person before:" em qualquer estágio que enviaria uma ordem (modo simulado por padrão).
+
+Exemplo 2, uma skill de API (domínio `general`, com scripts): a partir de uma fonte sobre sincronizar pedidos entre dois serviços, o forge faz uma skill com scripts testados, uma entrada de Integrations por serviço (capacidade, opções de provedor, a variável de ambiente da credencial, limites de uso, o que fazer quando uma chamada falha) e uma linha de confirmação antes de qualquer escrita.
 
 ## Regra de direitos autorais: nenhuma referência ao vídeo de origem
 

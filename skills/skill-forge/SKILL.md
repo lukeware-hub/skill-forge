@@ -6,7 +6,7 @@ argument-hint: "<link(s) do YouTube> [pasta de destino]"
 
 # skill-forge
 
-Each YouTube link makes a NEW skill, or IMPROVES an existing one, so Claude Code and Claude Cowork agents can DO what the video teaches or tips: the video's way, with the video's tools or other options. The concept comes first; tools are dated suggestions the user chooses at run time. A new skill lives in its own repo `lukeware-hub/skill-<concept>`, with a release and a tag. Scripts are in `scripts/` and templates in `templates/`, in this skill's base directory; call them by full path.
+skill-forge works for ANY subject (video making, investing, programming, API integrations, anything a source teaches). Each YouTube link makes a NEW skill, or IMPROVES an existing one, so Claude Code and Claude Cowork agents can DO what the video teaches or tips: the video's way, with the video's tools or other options. The concept comes first; tools are dated suggestions the user chooses at run time. A new skill lives in its own repo `lukeware-hub/skill-<concept>`, with a release and a tag. Scripts are in `scripts/` and templates in `templates/`, in this skill's base directory; call them by full path.
 
 The forge itself runs in a terminal (Claude Code) with `git`, `gh`, `python` and the `claude` CLI. The skills it generates must NOT require those unless the method needs them, and must work in Claude Code and in Claude Cowork (the Claude desktop app).
 
@@ -55,7 +55,7 @@ gh auth login
 
 ## 3. Classify the source, then extract the concept
 
-**Classify first**, from the note, and tell the user the type (they can correct it). Store it with `scaffold.py --type` (kept in `.skill-forge/source.json`):
+**Classify first**, from the note, the format AND the domain, and tell the user both (they can correct them). Store them with `scaffold.py --type` and `--domain` (kept in `.skill-forge/source.json`). The format:
 
 | type | what the video is | what to make |
 | --- | --- | --- |
@@ -63,6 +63,12 @@ gh auth login
 | `tool-tutorial` | teaches one tool | a skill whose steps MAY name the tool (it IS the subject), still with an "Other options" section |
 | `tips-list` or `lecture` | many tips, or ideas and advice | one skill per coherent method, or one bundle skill with a tips index: ask the user, recommend one |
 | `coding` | shows code | steps include code and commands; `references/examples.md` holds the code snippets |
+
+**Domain**: `general` (default), `finance`, `health`, `legal` or `safety-critical`. For anything but `general`, pass `--domain <domain>`: the template adds a `## Safety` section (not professional advice; no personalised buy, sell, treatment or legal recommendation framed as advice, only information, criteria and scenarios, the user decides; data source and date for every number; uncertainty flagged; a qualified professional for high stakes) and `check_skill.py` requires it. Keep the section when you rewrite the SKILL.md body.
+
+**Integration design** (when the method needs an external API or service): the generated skill may hold `skills/<skill>/scripts/` (standard library first) with tests under `tests/`; scaffold with `--with-scripts` (creates `scripts/`, `tests/` with a pytest example, the `## Integrations` section and the `.env` entries of `.gitignore`). For each external service the Integrations section gives: the capability needed, how the provider is chosen at run time (options in `references/examples.md`, the user decides, like tools), authentication through environment variables ONLY (name the variable, never a value, never a `.env` file in the repo), rate limits and failure handling. `check_skill.py` fails on anything that looks like a secret and on `scripts/` without a test. Run the tests before publishing.
+
+**Real-world actions**: any stage or script with an external effect (sends orders, money, messages, publishes, deletes, writes to an account) gets a "Confirm with the person before:" line in that stage; nothing runs without an explicit yes in chat for that action, and read-only, sandbox or paper modes are the default. `check_skill.py` applies a simple heuristic: a stage that uses the words order, trade, buy, sell, pay, transfer, send, publish or delete must contain that line.
 
 **Principle: for `method`, `tips-list` and `lecture`, a generated skill teaches a CONCEPT, never a technology.** It is not tied to any tool, model, vendor or app. Those can change next month; the method does not. The technology is chosen at RUN TIME, with the user. `tool-tutorial` and `coding` skills may name their tool or language in the steps.
 
@@ -95,16 +101,16 @@ Propose, as a multiple-choice question (recommended first, with the reason): the
 Default folder: `skill-<concept>` as a sibling of the folder you are working in (the parent of the current directory), or the folder the user names.
 
 ```
-python <skill dir>/scripts/scaffold.py --repo skill-<concept> --skill <skill> --description "<description>" --summary "<short human summary>" --summary-pt "<resumo curto>" --type <type> --video "<url>" [--video "<url2>"] --out <folder>
+python <skill dir>/scripts/scaffold.py --repo skill-<concept> --skill <skill> --description "<description>" --summary "<short human summary>" --summary-pt "<resumo curto>" --type <type> [--domain <domain>] [--with-scripts] --video "<url>" [--video "<url2>"] --out <folder>
 ```
 
-Use `python3` where `python` is not available. `--video` is used only to compute the private fingerprints in `.skill-forge/source.json`; the url is never written to any file. `--type` is one of `method` (default), `tool-tutorial`, `tips-list`, `lecture`, `coding`. `--summary` is the short text used in `plugin.json`, `marketplace.json` and the READMEs; the full description stays only in the `SKILL.md` frontmatter.
+Use `python3` where `python` is not available. `--video` is used only to compute the private fingerprints in `.skill-forge/source.json`; the url is never written to any file. `--domain` is `general` (default), `finance`, `health`, `legal` or `safety-critical`; `--with-scripts` is for skills with integrations. `--type` is one of `method` (default), `tool-tutorial`, `tips-list`, `lecture`, `coding`. `--summary` is the short text used in `plugin.json`, `marketplace.json` and the READMEs; the full description stays only in the `SKILL.md` frontmatter.
 
 Then replace the placeholder body of `skills/<skill>/SKILL.md` with the concept (headings: What the agent learns, When to use, Method, Choosing the technology (at run time), Quality checks, Pitfalls; no Sources section), fill `.skill-forge/tools.txt`, fill `skills/<skill>/references/examples.md` (the scaffold creates it from a template: one section per stage with "Examples" and "Alternatives", every entry labelled "(example, as of YYYY-MM)", everything concrete from the method plus known alternatives, and a note that they may be outdated), and fill the READMEs: what the agent learns, requirements, "Use it" with examples, "Limits" (the README section "Examples (may be outdated)" only points to `examples.md`). Language: `SKILL.md` and `README.md` in English, `README.pt-BR.md` in Portuguese; the description includes trigger phrases in the user's language. Do not add any section, line or link that names the video, its channel, its author or its title. The generated READMEs list Claude Code or Claude Cowork and an Option D install for the Claude desktop app (say plainly that the exact menu path may change). The scaffold never overwrites a non-empty folder without `--force`; do not use `--force` without asking.
 
 ## 5. Validate
 
-- `python <skill dir>/scripts/check_skill.py <folder>` must print OK (it checks the concept headings, an "Agent does:" line in every stage, `.skill-forge/source.json`, the copyright rule (no url, id, Sources heading or banned term anywhere), the tool-name ban for the types that have it, `references/examples.md`, and "Cowork" in the README; `--skip-concept` turns the concept checks off).
+- `python <skill dir>/scripts/check_skill.py <folder>` must print OK (it checks the concept headings, the `## Safety` section for a non-general domain, the "Confirm with the person before:" line for stages with an external effect, secrets, `tests/` when `scripts/` exists, an "Agent does:" line in every stage, `.skill-forge/source.json`, the copyright rule (no url, id, Sources heading or banned term anywhere), the tool-name ban for the types that have it, `references/examples.md`, and "Cowork" in the README; `--skip-concept` turns the concept checks off).
 - `claude plugin validate <folder>` must pass. Its info line about a marketplace and a plugin manifest living in the same repo is expected, not a problem.
 - Fidelity review: follow `templates/fidelity-review.md`, run locally by a SEPARATE subagent that reads the note(s) (kept outside the repo, never committed) and the skill and lists what was lost, distorted or invented. Fix every item and run it again with a fresh subagent until the three lists are empty. Do not publish before.
 - Trigger test: follow `templates/trigger-test.md`. It must be run by a SEPARATE subagent, never by you as the author: it gets only the description and 3 requests (2 that should trigger, 1 that should not) and answers yes or no for each. Fix the description if an answer is wrong and test again with a fresh subagent.

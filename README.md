@@ -15,6 +15,7 @@ Claude: Publicado: https://github.com/lukeware-hub/skill-<tema> (release v0.1.0)
 
 - [How it works](#how-it-works)
 - [Technology-agnostic by design](#technology-agnostic-by-design)
+- [Any subject](#any-subject-finance-apis-code-anything)
 - [Requirements](#requirements)
 - [Install](#install)
 - [Use it](#use-it)
@@ -54,6 +55,18 @@ Every stage of a generated skill says what the **agent does** (files, commands, 
 ## Technology-agnostic by design
 
 A generated skill is never tied to a tool, model, vendor or app. It captures the **concept**: what the agent learns to do, the method in stages, why each stage exists, the quality checks and the pitfalls. Each stage names the *capability* it needs (for example "a text-to-video generator that accepts a start image"). **At run time** the generated skill lists those capabilities, detects what you already have, reads `references/examples.md` and offers those concrete paths as a multiple-choice question (recommended first, with the reason, outdated examples flagged) and **you decide**. A new path that works can be added to `examples.md` in a later version. Concrete things from the method (tools, settings, code, commands, prompt patterns) and known alternatives live only in `references/examples.md`, labelled "(example, as of YYYY-MM)" and non-binding; the README section "Examples (may be outdated)" just points to it. `scripts/check_skill.py` enforces it for `method`, `tips-list` and `lecture`: the names listed in `.skill-forge/tools.txt` must not appear in `SKILL.md` (not enforced for `tool-tutorial` and `coding`); it also requires `references/examples.md`, an "Agent does:" line in every stage and "Cowork" in the README.
+
+## Any subject: finance, APIs, code, anything
+
+The forge works for any topic a source teaches, not only video making. Beyond the source type it also classifies the **domain** (`general`, `finance`, `health`, `legal` or `safety-critical`, stored as `domain` in `.skill-forge/source.json`; `scaffold.py --domain`) and decides whether the skill needs **integrations** (`scaffold.py --with-scripts`).
+
+- **Sensitive domains.** Any domain other than `general` gets a `## Safety` section: not professional advice; no personalised buy, sell, treatment or legal recommendation framed as advice (it presents information, criteria and scenarios and the user decides); a data source and a date for every number; uncertainty flagged; a qualified professional suggested when the stakes are high. `check_skill.py` requires the section.
+- **Integrations.** A skill may ship `scripts/` (standard library first) with tests under `tests/`, and an `## Integrations` section: for each external API or service, the capability, how the provider is chosen at run time (options in `references/examples.md`, the user decides), authentication through **environment variables only** (the variable is named, never a value), rate limits and failure handling. `check_skill.py` fails on anything that looks like a secret (`sk-` keys, AWS `AKIA` ids, `ghp_` and `xox` tokens, a literal value in `api_key = "..."`, a committed `.env` file) and requires a `tests/` folder with at least one test when `scripts/` exists. `--with-scripts` creates `scripts/`, `tests/` with a pytest example and the `.env` entries of `.gitignore`.
+- **Real-world actions.** A stage with an external effect (orders, money, messages, publishing, deleting, writing to an account) carries a "Confirm with the person before:" line; the generated rule is that nothing runs without an explicit yes in chat for that action, with read-only, sandbox or paper modes as the default. The check is a simple heuristic: a stage that uses the words order, trade, buy, sell, pay, transfer, send, publish or delete must contain that line.
+
+Example 1, a finance skill (domain `finance`): from a source about reading a company's quarterly results, the forge makes a skill whose stages fetch the filings and compute the ratios, an Integrations section for the market-data provider (chosen at run time, the key in an environment variable), a Safety section, and a "Confirm with the person before:" line on any stage that would place an order (paper mode by default).
+
+Example 2, an API skill (domain `general`, with scripts): from a source about syncing orders between two services, the forge makes a skill with tested scripts, one Integrations entry per service (capability, provider options, the environment variable that holds the credential, rate limits, what to do when a call fails) and a confirmation line before any write.
 
 ## Copyright rule: no reference to the source video
 

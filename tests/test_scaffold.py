@@ -105,7 +105,7 @@ def test_fingerprints_stored_not_urls(tmp_path):
     data = json.loads((out / ".skill-forge/source.json").read_text(encoding="utf-8"))
     assert data["source_fingerprints"] == [hashlib.sha256(b"yt:abc123def45").hexdigest(),
                                            hashlib.sha256(b"yt:ghi678jkl90").hexdigest()]
-    assert set(data) == {"type", "source_fingerprints", "date", "forge_version"}
+    assert set(data) == {"type", "source_fingerprints", "date", "forge_version", "domain"}
 
 
 def test_video_without_id_refused(tmp_path, capsys):

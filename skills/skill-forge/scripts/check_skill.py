@@ -17,6 +17,20 @@ never scanned): any file holding a youtube.com or youtu.be video or channel url,
 legacy source.json, a "Sources" / "Source video(s)" / "Vídeos de origem" heading, the old provenance line, or a term whose sha256 is listed in .skill-forge/banned.txt (one hash per line, made with
 `check_skill.py <repo> --ban "term"`; every 1 to 6 word run of the text is hashed and compared) fails the check.
 
+Secret rule (every repo; skill-forge's own tests/ aside): a file holding something that looks like a secret fails the check:
+an "sk-" key, an AWS "AKIA" id, a GitHub "ghp_"-style token, a Slack "xox" token, or a literal value in
+`api_key = "..."` (also secret, token, password), and a committed `.env` or `.env.*` file (`.env.example` is fine; a `.env` listed in
+.gitignore is not scanned). Credentials belong in environment variables, named but never valued.
+
+Integration rule: when skills/<skill>/scripts/ holds files, the repo needs a tests/ folder with at least one test file
+(test_*.py, *_test.py or *.test.*), and SKILL.md needs an "Integrations" heading that mentions "environment variable".
+
+Safety rule: .skill-forge/source.json may carry "domain" (general | finance | health | legal | safety-critical, default
+general); any other domain than general needs a "## Safety" heading in SKILL.md.
+
+Actions rule (simple heuristic): a "### Stage" block that uses an effect word (order, trade, buy, sell, pay, transfer, send,
+publish, delete; whole words, "in order" excluded) must contain a "Confirm with the person before:" line.
+
 Concept checks (required headings in SKILL.md, tool names from .skill-forge/tools.txt kept out of SKILL.md,
 references/examples.md present; the examples file may name tools freely) run
 on every repo except skill-forge itself, which is a generator and not a concept skill; --skip-concept turns them
@@ -71,6 +85,9 @@ def sections(text):
 
 
 TYPES = ["method", "tool-tutorial", "tips-list", "lecture", "coding"]
+DOMAINS = ["general", "finance", "health", "legal", "safety-critical"]
+EFFECT_RE = re.compile(r"(?<!in )\b(orders?|trad(?:e|es|ing)|buy(?:s|ing)?|sell(?:s|ing)?|pay(?:s|ing|ment|ments)?|"
+                       r"transfer(?:s|ring)?|send(?:s|ing)?|publish(?:es|ing)?|delet(?:e|es|ing))\b", re.I)
 BAN_TYPES = ["method", "tips-list", "lecture"]
 
 
@@ -90,11 +107,17 @@ def stage_blocks(text):
     return blocks
 
 
-def check_concept(rel, text, tools, source_type="method"):
+def check_concept(rel, text, tools, source_type="method", domain="general"):
     problems = []
     for head, body in stage_blocks(text):
         if "Agent does:" not in body:
             problems.append(f"{rel}: '### {head}' has no 'Agent does:' line")
+        m = EFFECT_RE.search(body)
+        if m and "Confirm with the person before:" not in body:
+            problems.append(f"{rel}: '### {head}' mentions {m.group(0)!r} (an external effect) but has no "
+                            "'Confirm with the person before:' line")
+    if domain != "general" and "safety" not in [h.lower() for h, _ in sections(text)]:
+        problems.append(f"{rel}: missing heading 'Safety' (domain {domain})")
     if source_type == "tool-tutorial" and "other options" not in [h.lower() for h, _ in sections(text)]:
         problems.append(f"{rel}: missing heading 'Other options' (tool-tutorial)")
     if source_type not in BAN_TYPES:
@@ -162,6 +185,21 @@ def read_type(repo, problems):
     return typ
 
 
+def read_domain(repo, problems):
+    f = repo / ".skill-forge" / "source.json"
+    if not f.is_file():
+        return "general"
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return "general"
+    dom = data.get("domain", "general") if isinstance(data, dict) else "general"
+    if dom not in DOMAINS:
+        problems.append(f".skill-forge/source.json: domain {dom!r} not one of {', '.join(DOMAINS)}")
+        return "general"
+    return dom
+
+
 def read_banned(repo, problems):
     f = repo / ".skill-forge" / "banned.txt"
     if not f.is_file():
@@ -206,7 +244,7 @@ def legacy_refs(repo, problems):
     return ids, terms
 
 
-SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "node_modules"}
+SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "node_modules", ".venv", "venv"}
 
 
 def scan_refs(repo):
@@ -243,6 +281,51 @@ def scan_refs(repo):
     return problems
 
 
+SECRET_RES = [
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), "an 'sk-' API key"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "an AWS access key id"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"), "a GitHub token"),
+    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "a Slack token"),
+    (re.compile(r"(?:api[_-]?key|secret|token|passwd|password)[\"']?\s*[=:]\s*[\"'][^\"'\s$<{]{6,}[\"']", re.I),
+     "a literal credential value"),
+]
+ENV_RE = re.compile(r"^\.env(\..+)?$")
+
+
+def scan_secrets(repo):
+    """Secret rule: no key, token or password value and no committed .env file anywhere in the repo."""
+    problems = []
+    gi = repo / ".gitignore"
+    ignored = {ln.strip() for ln in gi.read_text(encoding="utf-8").splitlines()} if gi.is_file() else set()
+    for f in sorted(repo.rglob("*")):
+        rel = f.relative_to(repo)
+        if not f.is_file() or SKIP_DIRS & set(rel.parts):
+            continue
+        if repo.name == "skill-forge" and rel.parts[0] == "tests":
+            continue
+        r = rel.as_posix()
+        if ENV_RE.match(f.name) and not f.name.endswith((".example", ".sample", ".template")):
+            if f.name in ignored or ".env*" in ignored or ".env.*" in ignored:
+                continue
+            problems.append(f"{r}: a .env file (keep credentials in environment variables; add .env to .gitignore)")
+            continue
+        try:
+            text = f.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        for rx, what in SECRET_RES:
+            if rx.search(text):
+                problems.append(f"{r}: looks like a secret ({what}); use an environment variable and name it only")
+                break
+    return problems
+
+
+def has_tests(repo):
+    d = repo / "tests"
+    return d.is_dir() and any(f.is_file() and (re.match(r"^test_.+|.+_test\.\w+$|.+\.test\.\w+$", f.name))
+                              for f in d.rglob("*") if not SKIP_DIRS & set(f.relative_to(repo).parts))
+
+
 def check(repo, concept=True):
     repo = Path(repo).resolve()
     problems = []
@@ -265,18 +348,30 @@ def check(repo, concept=True):
         problems.append("skills/*/SKILL.md: none found")
     tools = read_tools(repo)
     source_type = read_type(repo, problems)
+    domain = read_domain(repo, problems)
     for s in skills:
         body = s.read_text(encoding="utf-8")
         fm = frontmatter(body)
         rel = s.relative_to(repo).as_posix()
         if concept and name != "skill-forge":
-            problems.extend(check_concept(rel, body, tools, source_type))
+            problems.extend(check_concept(rel, body, tools, source_type, domain))
             if not (s.parent / "references" / "examples.md").is_file():
                 problems.append(f"{s.parent.relative_to(repo).as_posix()}/references/examples.md: missing")
             else:
                 ex = s.parent / "references" / "examples.md"
                 problems.extend(check_placeholders(ex.relative_to(repo).as_posix(), ex.read_text(encoding="utf-8")))
             problems.extend(check_placeholders(rel, body))
+        scripts = s.parent / "scripts"
+        if name != "skill-forge" and scripts.is_dir() and any(f.is_file() for f in scripts.rglob("*")
+                                                              if "__pycache__" not in f.parts):
+            if not has_tests(repo):
+                problems.append(f"{scripts.relative_to(repo).as_posix()}: scripts need a tests/ folder with at least "
+                                "one test (test_*.py)")
+            m = re.search(r"^## Integrations\s*$(.*?)(?=^## |\Z)", body, re.M | re.S)
+            if not m:
+                problems.append(f"{rel}: scripts present but missing heading 'Integrations'")
+            elif "environment variable" not in m.group(1).lower():
+                problems.append(f"{rel}: 'Integrations' must say credentials come from an environment variable")
         if fm is None:
             problems.append(f"{rel}: no frontmatter")
             continue
@@ -301,6 +396,7 @@ def check(repo, concept=True):
     if not (repo / "LICENSE").is_file():
         problems.append("LICENSE: missing")
     problems.extend(scan_refs(repo))
+    problems.extend(scan_secrets(repo))
     return problems
 
 
