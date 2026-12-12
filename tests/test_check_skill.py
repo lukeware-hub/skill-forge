@@ -122,3 +122,71 @@ def test_tool_names_allowed_in_examples_file(repo):
     (repo / ".skill-forge/tools.txt").write_text("AcmeGen\n", encoding="utf-8")
     (repo / "skills/demo/references/examples.md").write_text("# Examples\n\nAcmeGen (2026-12-12)\n", encoding="utf-8")
     assert check_skill.check(repo) == []
+
+
+def make(tmp_path, typ):
+    out = tmp_path / "skill-demo"
+    scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "Use when demo.",
+                   "--type", typ, "--source", "https://youtu.be/x|Chan", "--out", str(out)])
+    skill = out / "skills/demo/SKILL.md"
+    skill.write_text(skill.read_text(encoding="utf-8").replace("<name>", "Do it"), encoding="utf-8")
+    return out
+
+
+@pytest.mark.parametrize("typ", ["method", "tool-tutorial", "tips-list", "lecture", "coding"])
+def test_fresh_scaffold_of_each_type_passes(tmp_path, typ):
+    out = make(tmp_path, typ)
+    assert check_skill.check(out) == []
+    assert check_skill.main([str(out)]) == 0
+
+
+def test_stage_requires_agent_does(repo):
+    skill = repo / "skills/demo/SKILL.md"
+    text = skill.read_text(encoding="utf-8")
+    skill.write_text(text.replace("Agent does:", "Agent:"), encoding="utf-8")
+    assert any("Agent does:" in p for p in check_skill.check(repo))
+
+
+def test_every_stage_block_checked(repo):
+    skill = repo / "skills/demo/SKILL.md"
+    text = skill.read_text(encoding="utf-8")
+    skill.write_text(text.replace("## Choosing", "### Stage 2: more\n\n- Goal: x\n\n## Choosing", 1),
+                     encoding="utf-8")
+    probs = [p for p in check_skill.check(repo) if "Agent does:" in p]
+    assert len(probs) == 1 and "Stage 2" in probs[0]
+
+
+@pytest.mark.parametrize("typ,banned", [("method", True), ("tips-list", True), ("lecture", True),
+                                        ("tool-tutorial", False), ("coding", False)])
+def test_tool_ban_depends_on_type(tmp_path, typ, banned):
+    out = make(tmp_path, typ)
+    (out / ".skill-forge/tools.txt").write_text("AcmeGen\n", encoding="utf-8")
+    skill = out / "skills/demo/SKILL.md"
+    skill.write_text(skill.read_text(encoding="utf-8").replace("## Method", "## Method\n\nUse AcmeGen.", 1),
+                     encoding="utf-8")
+    assert any("AcmeGen" in p for p in check_skill.check(out)) == banned
+
+
+def test_tool_tutorial_needs_other_options(tmp_path):
+    out = make(tmp_path, "tool-tutorial")
+    skill = out / "skills/demo/SKILL.md"
+    skill.write_text(skill.read_text(encoding="utf-8").replace("## Other options", "## Misc"), encoding="utf-8")
+    assert any("Other options" in p for p in check_skill.check(out))
+
+
+def test_readme_needs_cowork(repo):
+    readme = repo / "README.md"
+    readme.write_text(readme.read_text(encoding="utf-8").replace("Cowork", "x"), encoding="utf-8")
+    assert any("Cowork" in p for p in check_skill.check(repo))
+
+
+def test_bad_source_type(repo):
+    (repo / ".skill-forge/source.json").write_text('{"type": "nope"}', encoding="utf-8")
+    assert any("type" in p for p in check_skill.check(repo))
+    (repo / ".skill-forge/source.json").write_text("{bad", encoding="utf-8")
+    assert any("source.json" in p for p in check_skill.check(repo))
+
+
+def test_missing_source_json_defaults_to_method(repo):
+    (repo / ".skill-forge/source.json").unlink()
+    assert check_skill.check(repo) == []

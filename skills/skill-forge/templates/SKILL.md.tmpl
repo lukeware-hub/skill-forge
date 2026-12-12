@@ -5,8 +5,8 @@ description: {{description}}
 
 # {{skill}}
 
-<!-- Written by skill-forge from the source video(s). Capture the CONCEPT, in your own words, never the
-     transcript. No product, vendor, model or app names in the steps: name capabilities instead. -->
+<!-- Written by skill-forge from the source video(s). Source type: {{type}}. Capture the method in your own
+     words, never the transcript. {{type_note}} -->
 
 ## What the agent learns
 
@@ -16,7 +16,9 @@ After this skill the agent can ... (one sentence).
 
 ## Method
 
-Tool-neutral stages. For each: goal, input, output, the capability needed, quality checks.
+Stages. For each: goal, input, output, the capability needed, what the agent does, what the person does, quality checks.
+
+The agent executes every step it has tools for (files, commands, connectors, browser, MCP) and only hands the rest to the person. Every Method bullet that is not from the video ends with "(forge advice)".
 
 ### Stage 1: <name>
 
@@ -24,6 +26,9 @@ Tool-neutral stages. For each: goal, input, output, the capability needed, quali
 - Input:
 - Output:
 - Capability needed:
+- Agent does: <what the agent executes itself with the tools it has: files, commands, connectors, browser, MCP>
+- Person does: <only what the agent cannot do, such as signing in, paying or approving>
+- If no tool is available: <the manual fallback, or a plain statement of the limit>
 - Quality checks:
 
 ## Choosing the technology (at run time)
@@ -33,6 +38,8 @@ Tool-neutral stages. For each: goal, input, output, the capability needed, quali
 3. Read `references/examples.md`: it holds concrete suggestions (tools, settings, code, commands, prompt patterns) seen in the source or known as alternatives, each with source and date. Offer them as a multiple-choice question, recommended first with the reason. The USER decides. Flag any example that looks outdated (old date, renamed or discontinued tool) instead of presenting it as current.
 4. When the user picks a new path that works and is not in `references/examples.md`, offer to add it there. That change ships as a later version of this skill, with a release and a tag.
 
+{{other_options}}
+
 ## Quality checks
 
 ## Pitfalls
@@ -40,3 +47,5 @@ Tool-neutral stages. For each: goal, input, output, the capability needed, quali
 ## Sources
 
 {{source_urls}}
+
+Method summarised in own words; the video belongs to its author.

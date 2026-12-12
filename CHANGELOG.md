@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- Classify the source before extraction: `method`, `tool-tutorial`, `tips-list`, `lecture`, `coding`. The type lives in the new `.skill-forge/source.json` (type, sources with url, channel and date, forge version); `scaffold.py --type` writes it and `check_skill.py` reads it: the tool-name ban applies only to method, tips-list and lecture; a tool-tutorial must have an "Other options" section.
+- The agent does the work: every stage of a generated skill has "Agent does:", "Person does:" and "If no tool is available:" lines; `check_skill.py` requires "Agent does:" in each "### Stage" block.
+- Claude Cowork: generated READMEs list Claude Cowork and add "Option D: Claude desktop app / Cowork" (the menu path may change); `check_skill.py` requires "Cowork" in the README. The README states that the forge itself needs a terminal with git, gh, python and the claude CLI.
+- Dedup and improve: new step 0 checks `lukeware-hub` for the video id and for a skill of the same concept; a known URL stops, a known concept is improved. New `scripts/add_source.py` adds a source to `source.json` and the Sources sections, bumps the minor version in plugin.json, marketplace.json and the CHANGELOG, and refuses a duplicate URL.
+- Fidelity: Method bullets that are not from the video end with "(forge advice)"; new `templates/fidelity-review.md` (a separate subagent lists lost, distorted and invented items, required before publishing); Sources sections state that the method is summarised in own words and the video belongs to its author.
+
 ## 0.1.1
 
 - Tech-agnostic principle: generated skills capture the concept (method in tool-neutral stages, capability needed per stage, quality checks, pitfalls); the technology is chosen at run time with the user. SKILL.md step 3 is now "Extract the concept".

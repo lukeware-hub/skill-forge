@@ -3,6 +3,10 @@
 
 Usage: check_skill.py [repo] [--skip-concept]
 
+The source type is read from .skill-forge/source.json (default "method"): the tool-name ban applies only to
+method, tips-list and lecture; tool-tutorial needs an "Other options" heading; every "### Stage" block must
+contain "Agent does:"; README.md must mention Cowork.
+
 Concept checks (required headings in SKILL.md, tool names from .skill-forge/tools.txt kept out of SKILL.md outside
 Sources, references/examples.md present; the examples file may name tools freely) run
 on every repo except skill-forge itself, which is a generator and not a concept skill; --skip-concept turns them
@@ -54,8 +58,35 @@ def sections(text):
     return parts
 
 
-def check_concept(rel, text, tools):
+TYPES = ["method", "tool-tutorial", "tips-list", "lecture", "coding"]
+BAN_TYPES = ["method", "tips-list", "lecture"]
+
+
+def stage_blocks(text):
+    """(heading, content) of every '### Stage ...' block, up to the next heading of level 1-3."""
+    blocks, head, buf = [], None, []
+    for line in text.splitlines():
+        m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
+        if m and len(m.group(1)) <= 3:
+            if head is not None:
+                blocks.append((head, "\n".join(buf)))
+            head, buf = (m.group(2) if len(m.group(1)) == 3 and re.match(r"Stage\b", m.group(2)) else None), []
+        elif head is not None:
+            buf.append(line)
+    if head is not None:
+        blocks.append((head, "\n".join(buf)))
+    return blocks
+
+
+def check_concept(rel, text, tools, source_type="method"):
     problems = []
+    for head, body in stage_blocks(text):
+        if "Agent does:" not in body:
+            problems.append(f"{rel}: '### {head}' has no 'Agent does:' line")
+    if source_type == "tool-tutorial" and "other options" not in [h.lower() for h, _ in sections(text)]:
+        problems.append(f"{rel}: missing heading 'Other options' (tool-tutorial)")
+    if source_type not in BAN_TYPES:
+        tools = []
     heads = [h.lower() for h, _ in sections(text)]
     for need in CONCEPT_HEADINGS:
         if need.lower() not in heads:
@@ -73,6 +104,22 @@ def read_tools(repo):
         return []
     lines = (ln.strip() for ln in f.read_text(encoding="utf-8").splitlines())
     return [ln for ln in lines if ln and not ln.startswith("#")]
+
+
+def read_type(repo, problems):
+    f = repo / ".skill-forge" / "source.json"
+    if not f.is_file():
+        return "method"
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        problems.append(f".skill-forge/source.json: invalid JSON ({e})")
+        return "method"
+    typ = data.get("type", "method") if isinstance(data, dict) else None
+    if typ not in TYPES:
+        problems.append(f".skill-forge/source.json: type {typ!r} not one of {', '.join(TYPES)}")
+        return "method"
+    return typ
 
 
 def check(repo, concept=True):
@@ -96,12 +143,13 @@ def check(repo, concept=True):
     if not skills:
         problems.append("skills/*/SKILL.md: none found")
     tools = read_tools(repo)
+    source_type = read_type(repo, problems)
     for s in skills:
         body = s.read_text(encoding="utf-8")
         fm = frontmatter(body)
         rel = s.relative_to(repo).as_posix()
         if concept and name != "skill-forge":
-            problems.extend(check_concept(rel, body, tools))
+            problems.extend(check_concept(rel, body, tools, source_type))
             if not (s.parent / "references" / "examples.md").is_file():
                 problems.append(f"{s.parent.relative_to(repo).as_posix()}/references/examples.md: missing")
         if fm is None:
@@ -117,6 +165,8 @@ def check(repo, concept=True):
         text = readme.read_text(encoding="utf-8")
         if "## Install" not in text:
             problems.append("README.md: missing '## Install'")
+        if "Cowork" not in text:
+            problems.append("README.md: missing 'Cowork' (Claude desktop app install option)")
         if f"/plugin marketplace add lukeware-hub/{name}" not in text:
             problems.append(f"README.md: missing '/plugin marketplace add lukeware-hub/{name}'")
     if not (repo / "LICENSE").is_file():

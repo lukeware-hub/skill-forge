@@ -27,15 +27,29 @@ Claude: Publicado: https://github.com/lukeware-hub/skill-<conceito> (release v0.
 
 ## Como funciona
 
+0. **Dedup** (passo 0): procura em `lukeware-hub` o id do vídeo e uma skill do mesmo conceito. Link já conhecido para e diz qual skill o tem; conceito já conhecido é **melhorado** (`scripts/add_source.py` adiciona o vídeo ao `source.json` e às seções de fontes, sobe a versão menor, escreve o CHANGELOG e recusa URL repetida; depois exemplos, validação, release e tag) em vez de criar skill nova.
 1. **Confere** se o `skill-video-notes` está instalado e o `gh` está logado. Se não, mostra os comandos de instalação e para.
 2. **Lê cada vídeo** pelo `skill-video-notes` (nota em Markdown). Só oferece o `skill-video-offline` quando o vídeo depende do que aparece na tela.
-3. **Extrai o conceito** (o que o agente aprende, o método em etapas neutras de tecnologia, verificações de qualidade, armadilhas) com palavras próprias, sem copiar a transcrição, e propõe o nome do repo `skill-<conceito>`, o nome da skill e a descrição. Você escolhe em uma pergunta de múltipla escolha.
+3. **Classifica a fonte** (`method`, `tool-tutorial`, `tips-list`, `lecture` ou `coding`; guardado em `.skill-forge/source.json`) e **extrai o conceito** (o que o agente aprende, o método em etapas neutras de tecnologia, verificações de qualidade, armadilhas) com palavras próprias, sem copiar a transcrição, e propõe o nome do repo `skill-<conceito>`, o nome da skill e a descrição. Você escolhe em uma pergunta de múltipla escolha.
 4. **Cria o esqueleto** com `scripts/scaffold.py` e escreve o `SKILL.md` e os dois READMEs, com uma seção "Vídeo(s) de origem". `SKILL.md` e `README.md` ficam em inglês, `README.pt-BR.md` em português.
-5. **Valida** com `scripts/check_skill.py`, `claude plugin validate .` e um teste de gatilho feito por um subagente separado (`templates/trigger-test.md`).
+5. **Valida** com `scripts/check_skill.py`, `claude plugin validate .`, uma **revisão de fidelidade** por um subagente separado (`templates/fidelity-review.md`: lista o que a skill perdeu, distorceu ou inventou em relação à nota do vídeo; corrigido antes de publicar) e um teste de gatilho feito por um subagente separado (`templates/trigger-test.md`).
 6. **Publica só depois do seu sim explícito**: commit, `gh repo create lukeware-hub/skill-<conceito> --public --source . --push` e `gh release create v0.1.0` (que cria a tag).
 7. **Informa** a URL do repo, a URL da release e os comandos de instalação.
 
 Toda skill gerada, e toda versão nova dela, termina com release e tag. Subir a versão atualiza `plugin.json`, `marketplace.json` e `CHANGELOG.md` juntos.
+
+## Tipos de fonte, e o agente faz o trabalho
+
+O objetivo: cada link gera uma skill nova, ou melhora uma existente, para que agentes do Claude Code e do Claude Cowork consigam **fazer** o que o vídeo ensina, do jeito do vídeo, com as ferramentas dele ou outras opções.
+
+| tipo | resultado |
+| --- | --- |
+| `method` | uma skill de conceito com passos neutros de ferramenta |
+| `tool-tutorial` | os passos podem citar a ferramenta (ela é o assunto), mais uma seção "Other options" |
+| `tips-list` / `lecture` | uma skill por método coerente, ou uma skill-pacote com índice de dicas (você escolhe, recomendada primeiro) |
+| `coding` | passos com código e comandos; trechos em `references/examples.md` |
+
+Cada etapa de uma skill gerada diz o que o **agente faz** (arquivos, comandos, conectores, navegador, MCP), o que a **pessoa faz** (só o que o agente não consegue: entrar em conta, pagar, aprovar) e o que fazer **se não houver ferramenta**. Itens do método que não vêm do vídeo terminam com "(forge advice)". A seção de fontes diz que o método foi resumido com palavras próprias e que o vídeo pertence ao seu autor.
 
 ## Sem amarra de tecnologia
 
@@ -45,7 +59,9 @@ Uma skill gerada nunca fica presa a uma ferramenta, modelo, fornecedor ou app. E
 
 | Ferramenta | Para quê | Obrigatória? |
 | --- | --- | --- |
-| [Claude Code](https://docs.claude.com/en/docs/claude-code) | roda o plugin | Sim |
+| [Claude Code](https://docs.claude.com/en/docs/claude-code) (um terminal) | roda a própria forja | Sim |
+| Claude Cowork (app desktop do Claude) | usa as skills que a forja gera; a forja em si precisa do terminal | Opcional |
+| `git` e CLI `claude` | commits, `claude plugin validate` | Sim |
 | [GitHub CLI](https://cli.github.com) (`gh`), logado com direitos em `lukeware-hub` | cria o repo e a release | Sim |
 | Python 3.10+ | roda os scripts (só biblioteca padrão) | Sim |
 | plugin `skill-video-notes` | transcrição e notas do vídeo | Sim |
@@ -81,6 +97,8 @@ claude plugin install skill-forge@skill-forge
 **Opção C: peça ao Claude.** Diga: "instale o plugin skill-forge do marketplace lukeware-hub/skill-forge".
 O Claude roda os comandos da opção B.
 
+**Opção D: app desktop do Claude / Cowork.** Nas configurações de plugins do app, adicione o marketplace `lukeware-hub/skill-forge` e instale `skill-forge`, ou peça ao Claude lá para instalar. O caminho exato do menu pode mudar entre versões do app. A forja precisa de um terminal com `git`, `gh`, `python` e a CLI `claude`, então rode-a no Claude Code; as skills geradas não exigem isso, a menos que o método peça, e instalam no Cowork do mesmo jeito.
+
 Depois **abra uma nova sessão do Claude Code** (ou reinicie o app) para a skill carregar. Confira com
 `claude plugin list`: deve aparecer `skill-forge@skill-forge`, status enabled.
 
@@ -91,6 +109,7 @@ Depois **abra uma nova sessão do Claude Code** (ou reinicie o app) para a skill
 | "cria uma skill a partir desse vídeo: https://www.youtube.com/watch?v=<id>" | um vídeo vira uma skill |
 | "transforma esses vídeos em uma skill: https://www.youtube.com/watch?v=<id> https://www.youtube.com/watch?v=<id>" | dois vídeos alimentam uma skill |
 | "faz uma skill desse vídeo e salva em `C:\work\skill-x`" | o repo é criado na pasta que você indicar |
+| "adiciona esse vídeo na skill skill-x" (link de um conceito que já tem skill) | a skill existente é melhorada: nova fonte, método mesclado, versão menor, release |
 | `/skill-forge:skill-forge <link>` | chama a skill pelo nome |
 
 ## Onde as skills geradas ficam
@@ -138,7 +157,7 @@ python skills/skill-forge/scripts/check_skill.py .
 claude plugin validate .
 ```
 
-Os testes cobrem o esqueleto (caminho feliz, nome de repo inválido, pasta existente) e cada verificação do `check_skill.py`,
+Os testes cobrem o esqueleto (cada `--type`, `source.json`, caminho feliz, nome de repo inválido, pasta existente) o `add_source.py` e cada verificação do `check_skill.py`,
 que também passa neste repo.
 
 ## Licença

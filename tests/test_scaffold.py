@@ -130,3 +130,46 @@ def test_examples_reference_file_created(tmp_path):
 def test_skill_template_points_to_examples():
     text = (scaffold.TEMPLATES / "SKILL.md.tmpl").read_text(encoding="utf-8")
     assert "references/examples.md" in text
+
+
+TYPES = ["method", "tool-tutorial", "tips-list", "lecture", "coding"]
+
+
+@pytest.mark.parametrize("typ", TYPES)
+def test_type_written_to_source_json(tmp_path, typ):
+    out = tmp_path / "skill-demo"
+    assert scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "d", "--type", typ,
+                          "--source", "https://youtu.be/a|Chan", "--out", str(out)]) == 0
+    data = json.loads((out / ".skill-forge/source.json").read_text(encoding="utf-8"))
+    assert data["type"] == typ
+    assert data["sources"][0]["url"] == "https://youtu.be/a"
+    assert data["sources"][0]["channel"] == "Chan"
+    assert data["sources"][0]["date"]
+    plugin = json.loads((scaffold.TEMPLATES.parent.parent.parent / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+    assert data["forge_version"] == plugin["version"]
+    skill = (out / "skills/demo/SKILL.md").read_text(encoding="utf-8")
+    assert "{{" not in skill
+    assert ("## Other options" in skill) == (typ == "tool-tutorial")
+
+
+def test_default_type_is_method_and_bad_type_refused(tmp_path):
+    out = tmp_path / "skill-demo"
+    assert run(out) == 0
+    assert json.loads((out / ".skill-forge/source.json").read_text(encoding="utf-8"))["type"] == "method"
+    with pytest.raises(SystemExit):
+        scaffold.main(["--repo", "skill-x", "--skill", "x", "--description", "d", "--type", "nope",
+                       "--out", str(tmp_path / "y")])
+
+
+def test_templates_carry_agent_does_cowork_fidelity(tmp_path):
+    out = tmp_path / "skill-demo"
+    run(out)
+    skill = (out / "skills/demo/SKILL.md").read_text(encoding="utf-8")
+    for needle in ["Agent does:", "Person does:", "If no tool is available", "(forge advice)",
+                   "Method summarised in own words; the video belongs to its author."]:
+        assert needle in skill, needle
+    for rel in ["README.md", "README.pt-BR.md"]:
+        text = (out / rel).read_text(encoding="utf-8")
+        assert "Cowork" in text and "Option D" in text or "Opção D" in text
+        assert "Method summarised in own words" in text or "Método resumido" in text
+    assert (scaffold.TEMPLATES / "fidelity-review.md").is_file()

@@ -27,25 +27,41 @@ Claude: Publicado: https://github.com/lukeware-hub/skill-<tema> (release v0.1.0)
 
 ## How it works
 
+0. **Dedup** (step 0): looks in `lukeware-hub` for the video id and for a skill of the same concept. A known link stops with the name of the skill that has it; a known concept is **improved** (`scripts/add_source.py` adds the video to `source.json` and the Sources sections, bumps the minor version, writes the CHANGELOG entry and refuses a duplicate URL; then examples, validation, release and tag) instead of making a new skill.
 1. **Prechecks** that `skill-video-notes` is installed and `gh` is logged in. If not, it shows the install commands and stops.
 2. **Reads each video** through `skill-video-notes` (Markdown note). It offers `skill-video-offline` only when the video depends on what is on screen.
-3. **Extracts the concept** (what the agent learns, the method in tool-neutral stages, quality checks, pitfalls) in its own words, never copying the transcript, and proposes the repo name `skill-<concept>`, the skill name and the description. You choose from a multiple-choice question.
+3. **Classifies the source** (`method`, `tool-tutorial`, `tips-list`, `lecture` or `coding`; stored in `.skill-forge/source.json`) and **extracts the concept** (what the agent learns, the method in tool-neutral stages, quality checks, pitfalls) in its own words, never copying the transcript, and proposes the repo name `skill-<concept>`, the skill name and the description. You choose from a multiple-choice question.
 4. **Scaffolds the repo** with `scripts/scaffold.py` and writes the `SKILL.md` and both READMEs, with a "Source video(s)" section. `SKILL.md` and `README.md` are in English, `README.pt-BR.md` in Portuguese.
-5. **Validates** with `scripts/check_skill.py`, `claude plugin validate .` and a trigger test run by a separate subagent (`templates/trigger-test.md`).
+5. **Validates** with `scripts/check_skill.py`, `claude plugin validate .`, a **fidelity review** by a separate subagent (`templates/fidelity-review.md`: lists what the skill lost, distorted or invented versus the video note; fixed before publishing) and a trigger test run by a separate subagent (`templates/trigger-test.md`).
 6. **Publishes only after your explicit yes**: commit, `gh repo create lukeware-hub/skill-<concept> --public --source . --push`, then `gh release create v0.1.0` (which creates the tag).
 7. **Reports** the repo URL, the release URL and the install commands.
 
 Every generated skill, and every later version of it, ends with a release and a tag. A version bump updates `plugin.json`, `marketplace.json` and `CHANGELOG.md` together.
 
+## Source types, and the agent does the work
+
+The goal: each link makes a new skill, or improves one, so that Claude Code and Claude Cowork agents can **do** what the video teaches, the video's way, with its tools or other options.
+
+| type | result |
+| --- | --- |
+| `method` | one concept skill with tool-neutral steps |
+| `tool-tutorial` | the steps may name the tool (it is the subject), plus an "Other options" section |
+| `tips-list` / `lecture` | one skill per coherent method, or one bundle skill with a tips index (you choose, recommended first) |
+| `coding` | steps with code and commands; snippets in `references/examples.md` |
+
+Every stage of a generated skill says what the **agent does** (files, commands, connectors, browser, MCP), what the **person does** (only what the agent cannot: signing in, paying, approving) and what to do **if no tool is available**. Method bullets that do not come from the video end with "(forge advice)". The Sources section says the method is summarised in own words and the video belongs to its author.
+
 ## Technology-agnostic by design
 
-A generated skill is never tied to a tool, model, vendor or app. It captures the **concept**: what the agent learns to do, the method in stages, why each stage exists, the quality checks and the pitfalls. Each stage names the *capability* it needs (for example "a text-to-video generator that accepts a start image"). **At run time** the generated skill lists those capabilities, detects what you already have, reads `references/examples.md` and offers those concrete paths as a multiple-choice question (recommended first, with the reason, outdated examples flagged) and **you decide**. A new path that works can be added to `examples.md` in a later version. Concrete things seen in the source video (tools, settings, code, commands, prompt patterns) and known alternatives live only in `references/examples.md`, dated and non-binding; the README section "Examples seen in the source (may be outdated)" just points to it. `scripts/check_skill.py` enforces it: the names listed in `.skill-forge/tools.txt` must not appear in `SKILL.md` outside "Sources", and `references/examples.md` must exist.
+A generated skill is never tied to a tool, model, vendor or app. It captures the **concept**: what the agent learns to do, the method in stages, why each stage exists, the quality checks and the pitfalls. Each stage names the *capability* it needs (for example "a text-to-video generator that accepts a start image"). **At run time** the generated skill lists those capabilities, detects what you already have, reads `references/examples.md` and offers those concrete paths as a multiple-choice question (recommended first, with the reason, outdated examples flagged) and **you decide**. A new path that works can be added to `examples.md` in a later version. Concrete things seen in the source video (tools, settings, code, commands, prompt patterns) and known alternatives live only in `references/examples.md`, dated and non-binding; the README section "Examples seen in the source (may be outdated)" just points to it. `scripts/check_skill.py` enforces it for `method`, `tips-list` and `lecture`: the names listed in `.skill-forge/tools.txt` must not appear in `SKILL.md` outside "Sources" (not enforced for `tool-tutorial` and `coding`); it also requires `references/examples.md`, an "Agent does:" line in every stage and "Cowork" in the README.
 
 ## Requirements
 
 | Tool | Needed for | Required? |
 | --- | --- | --- |
-| [Claude Code](https://docs.claude.com/en/docs/claude-code) | runs the plugin | Yes |
+| [Claude Code](https://docs.claude.com/en/docs/claude-code) (a terminal) | runs the forge itself | Yes |
+| Claude Cowork (Claude desktop app) | can use the skills the forge makes; the forge itself needs the terminal | Optional |
+| `git` and `claude` CLI | commits, `claude plugin validate` | Yes |
 | [GitHub CLI](https://cli.github.com) (`gh`), logged in with rights on `lukeware-hub` | creates the repo and the release | Yes |
 | Python 3.10+ | runs the scripts (standard library only) | Yes |
 | `skill-video-notes` plugin | transcript and notes of the video | Yes |
@@ -81,6 +97,8 @@ claude plugin install skill-forge@skill-forge
 **Option C: ask Claude.** Say: "install the skill-forge plugin from the lukeware-hub/skill-forge marketplace".
 Claude runs the commands of option B.
 
+**Option D: Claude desktop app / Cowork.** In the app's plugin settings, add the marketplace `lukeware-hub/skill-forge` and install `skill-forge`, or ask Claude there to install it. The exact menu path may change between app versions. Note that the forge needs a terminal with `git`, `gh`, `python` and the `claude` CLI, so run it in Claude Code; the skills it generates do not require those unless their method needs them, and install in Cowork the same way.
+
 Then **start a new Claude Code session** (or restart the app) so the skill is loaded. Check it with
 `claude plugin list`: you should see `skill-forge@skill-forge`, status enabled.
 
@@ -91,6 +109,7 @@ Then **start a new Claude Code session** (or restart the app) so the skill is lo
 | "cria uma skill a partir desse vídeo: https://www.youtube.com/watch?v=<id>" | one video becomes a skill |
 | "transforma esses vídeos em uma skill: https://www.youtube.com/watch?v=<id> https://www.youtube.com/watch?v=<id>" | two videos feed one skill |
 | "make a skill from this video and save it in `C:\work\skill-x`" | the repo is created in the folder you name |
+| "add this video to the skill-x skill" (a link whose concept already has a skill) | the existing skill is improved: new source, merged method, minor version, release |
 | `/skill-forge:skill-forge <link>` | calls the skill by name |
 
 ## Where generated skills go
@@ -138,7 +157,7 @@ python skills/skill-forge/scripts/check_skill.py .
 claude plugin validate .
 ```
 
-The tests cover the scaffold (happy path, bad repo name, existing folder) and every check of `check_skill.py`, which also
+The tests cover the scaffold (every `--type`, `source.json`, bad repo name, existing folder), `add_source.py` and every check of `check_skill.py`, which also
 passes on this repo.
 
 ## License

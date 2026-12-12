@@ -16,9 +16,11 @@ This skill was learned from:
 
 {{source_urls}}
 
+Method summarised in own words; the video belongs to its author.
+
 ## Requirements
 
-- [Claude Code](https://docs.claude.com/en/docs/claude-code)
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) or Claude Cowork (the Claude desktop app)
 
 ## Install
 
@@ -38,6 +40,8 @@ claude plugin install {{repo}}@{{repo}}
 
 **Option C: ask Claude.** Say: "install the {{repo}} plugin from the lukeware-hub/{{repo}} marketplace".
 Claude runs the commands of option B.
+
+**Option D: Claude desktop app / Cowork.** In the app's plugin settings, add the marketplace `lukeware-hub/{{repo}}` and install `{{repo}}`, or ask Claude there: "install the {{repo}} plugin from the lukeware-hub/{{repo}} marketplace". The exact menu path may change between app versions; if you do not find it, use the ask-Claude way.
 
 Then **start a new Claude Code session** (or restart the app) so the skill is loaded. Check it with
 `claude plugin list`: you should see `{{repo}}@{{repo}}`, status enabled.
