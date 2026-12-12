@@ -7,6 +7,7 @@
 - Claude Cowork: generated READMEs list Claude Cowork and add "Option D: Claude desktop app / Cowork" (the menu path may change); `check_skill.py` requires "Cowork" in the README. The README states that the forge itself needs a terminal with git, gh, python and the claude CLI.
 - Dedup and improve: new step 0 checks `lukeware-hub` for the video id and for a skill of the same concept; a known URL stops, a known concept is improved. New `scripts/add_source.py` adds a source to `source.json` and the Sources sections, bumps the minor version in plugin.json, marketplace.json and the CHANGELOG, and refuses a duplicate URL.
 - Fidelity: Method bullets that are not from the video end with "(forge advice)"; new `templates/fidelity-review.md` (a separate subagent lists lost, distorted and invented items, required before publishing); Sources sections state that the method is summarised in own words and the video belongs to its author.
+- `check_skill.py` refuses unfilled template text in `SKILL.md`, `README.md`, `README.pt-BR.md` and `references/examples.md`: unreplaced `{{...}}`, `<name>`-style placeholders, empty "Goal:"/"Agent does:"-type fields, template HTML comments and the template guidance sentences. Skipped for skill-forge itself and with `--skip-concept`.
 
 ## 0.1.1
 

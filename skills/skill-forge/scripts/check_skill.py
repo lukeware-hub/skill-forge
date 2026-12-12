@@ -7,6 +7,10 @@ The source type is read from .skill-forge/source.json (default "method"): the to
 method, tips-list and lecture; tool-tutorial needs an "Other options" heading; every "### Stage" block must
 contain "Agent does:"; README.md must mention Cowork.
 
+Unfilled template text (a "{{...}}", a "<name>"-style placeholder, an empty "- Goal:"-type field, an HTML comment
+or a template guidance sentence) in SKILL.md, README.md, README.pt-BR.md or references/examples.md fails the check;
+it runs on every repo except skill-forge itself (and is turned off by --skip-concept).
+
 Concept checks (required headings in SKILL.md, tool names from .skill-forge/tools.txt kept out of SKILL.md outside
 Sources, references/examples.md present; the examples file may name tools freely) run
 on every repo except skill-forge itself, which is a generator and not a concept skill; --skip-concept turns them
@@ -98,6 +102,35 @@ def check_concept(rel, text, tools, source_type="method"):
     return problems
 
 
+FIELD_LABELS = ["Goal", "Input", "Output", "Capability needed", "Agent does", "Person does",
+                "If no tool is available", "Quality checks"]
+GUIDANCE = ["After this skill the agent can ... (one sentence)", "Stages. For each: goal, input, output",
+            "Depois desta skill o agente sabe ..."]
+
+
+def check_placeholders(rel, text):
+    """Problems for template text left unfilled in a generated file."""
+    problems = []
+    if re.search(r"\{\{.*?\}\}", text):
+        problems.append(f"{rel}: unreplaced '{{{{...}}}}' placeholder")
+    plain = re.sub(r"```.*?```", "", text, flags=re.S)
+    plain = re.sub(r"`[^`\n]*`", "", plain)
+    if re.search(r"<!--", plain):
+        problems.append(f"{rel}: template HTML comment left in place")
+    plain = re.sub(r"<!--.*?-->", "", plain, flags=re.S)
+    for m in re.finditer(r"<([A-Za-z][^<>\n]*)>", plain):
+        if not re.search(r"://|@", m.group(1)):
+            problems.append(f"{rel}: placeholder {m.group(0)[:40]!r} not replaced")
+            break
+    for label in FIELD_LABELS:
+        if re.search(rf"^\s*[-*]\s*{re.escape(label)}:\s*$", plain, re.M):
+            problems.append(f"{rel}: empty '{label}:' field (template placeholder)")
+    for sentence in GUIDANCE:
+        if sentence in text:
+            problems.append(f"{rel}: template guidance sentence left in place ({sentence[:30]!r}...)")
+    return problems
+
+
 def read_tools(repo):
     f = repo / ".skill-forge" / "tools.txt"
     if not f.is_file():
@@ -152,6 +185,10 @@ def check(repo, concept=True):
             problems.extend(check_concept(rel, body, tools, source_type))
             if not (s.parent / "references" / "examples.md").is_file():
                 problems.append(f"{s.parent.relative_to(repo).as_posix()}/references/examples.md: missing")
+            else:
+                ex = s.parent / "references" / "examples.md"
+                problems.extend(check_placeholders(ex.relative_to(repo).as_posix(), ex.read_text(encoding="utf-8")))
+            problems.extend(check_placeholders(rel, body))
         if fm is None:
             problems.append(f"{rel}: no frontmatter")
             continue
@@ -169,6 +206,10 @@ def check(repo, concept=True):
             problems.append("README.md: missing 'Cowork' (Claude desktop app install option)")
         if f"/plugin marketplace add lukeware-hub/{name}" not in text:
             problems.append(f"README.md: missing '/plugin marketplace add lukeware-hub/{name}'")
+    if concept and name != "skill-forge":
+        for rd in ("README.md", "README.pt-BR.md"):
+            if (repo / rd).is_file():
+                problems.extend(check_placeholders(rd, (repo / rd).read_text(encoding="utf-8")))
     if not (repo / "LICENSE").is_file():
         problems.append("LICENSE: missing")
     return problems

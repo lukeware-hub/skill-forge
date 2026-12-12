@@ -9,11 +9,27 @@ import scaffold
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def fill(out):
+    """Replace every template placeholder of a fresh scaffold with real text."""
+    import re
+    skill = out / "skills/demo/SKILL.md"
+    for f in (skill, out / "README.md", out / "README.pt-BR.md", out / "skills/demo/references/examples.md"):
+        t = f.read_text(encoding="utf-8")
+        t = re.sub(r"<!--.*?-->\n?", "", t, flags=re.S)
+        t = t.replace("After this skill the agent can ... (one sentence).", "After this skill the agent can do it.")
+        t = t.replace("Stages. For each: goal, input, output, the capability needed, what the agent does, "
+                      "what the person does, quality checks.", "Two stages.")
+        t = re.sub(r"<(?![^<>\n]*(?:://|@))[A-Za-z][^<>\n]*>", "Real text", t)
+        t = re.sub(r"(^- (?:Goal|Input|Output|Capability needed|Quality checks)):[ \t]*$", r"\1: real", t, flags=re.M)
+        f.write_text(t, encoding="utf-8")
+
+
 @pytest.fixture
 def repo(tmp_path):
     out = tmp_path / "skill-demo"
     scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "Use when demo.",
                    "--source-url", "https://youtu.be/x", "--out", str(out)])
+    fill(out)
     return out
 
 
@@ -129,7 +145,7 @@ def make(tmp_path, typ):
     scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "Use when demo.",
                    "--type", typ, "--source", "https://youtu.be/x|Chan", "--out", str(out)])
     skill = out / "skills/demo/SKILL.md"
-    skill.write_text(skill.read_text(encoding="utf-8").replace("<name>", "Do it"), encoding="utf-8")
+    fill(out)
     return out
 
 
@@ -190,3 +206,52 @@ def test_bad_source_type(repo):
 def test_missing_source_json_defaults_to_method(repo):
     (repo / ".skill-forge/source.json").unlink()
     assert check_skill.check(repo) == []
+
+
+def test_fresh_unfilled_scaffold_fails(tmp_path):
+    out = tmp_path / "skill-demo"
+    scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "Use when demo.",
+                   "--source", "https://youtu.be/x|Chan", "--out", str(out)])
+    problems = check_skill.check(out)
+    assert any("placeholder" in p or "empty" in p or "guidance" in p or "comment" in p for p in problems)
+    assert check_skill.main([str(out)]) == 1
+
+
+@pytest.mark.parametrize("old,new,needle", [
+    ("Real text", "<name>", "placeholder"),
+    ("Real text", "{{summary}}", "{{"),
+    ("- Goal: real", "- Goal:", "empty 'Goal:'"),
+    ("Two stages.", "Stages. For each: goal, input, output", "guidance"),
+    ("After this skill the agent can do it.", "After this skill the agent can ... (one sentence).", "guidance"),
+    ("Real text", "<!-- note -->", "comment"),
+])
+def test_each_placeholder_kind_fails_in_skill(repo, old, new, needle):
+    skill = repo / "skills/demo/SKILL.md"
+    text = skill.read_text(encoding="utf-8")
+    assert old in text
+    skill.write_text(text.replace(old, new, 1), encoding="utf-8")
+    assert any(needle in p and "SKILL.md" in p for p in check_skill.check(repo))
+
+
+def test_placeholder_in_readme_and_examples_fails(repo):
+    for rel in ("README.md", "README.pt-BR.md", "skills/demo/references/examples.md"):
+        f = repo / rel
+        orig = f.read_text(encoding="utf-8")
+        f.write_text(orig + "\n<tool, setting>\n", encoding="utf-8")
+        assert any(rel in p and "placeholder" in p for p in check_skill.check(repo))
+        f.write_text(orig, encoding="utf-8")
+    assert check_skill.check(repo) == []
+
+
+def test_autolinks_and_code_are_not_placeholders(repo):
+    skill = repo / "skills/demo/SKILL.md"
+    skill.write_text(skill.read_text(encoding="utf-8") + "\nSee <https://a.b/c> and `<name>` and {{x}} in\n"
+                     "```\n<name>\n```\n".replace("{{x}} in", "in"), encoding="utf-8")
+    assert check_skill.check(repo) == []
+
+
+def test_skip_concept_skips_placeholders(tmp_path):
+    out = tmp_path / "skill-demo"
+    scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "Use when demo.",
+                   "--source", "https://youtu.be/x|Chan", "--out", str(out)])
+    assert check_skill.main([str(out), "--skip-concept"]) == 0
