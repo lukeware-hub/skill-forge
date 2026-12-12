@@ -53,3 +53,18 @@ def ngram_hashes(text, max_n=6):
     ws = words(text)
     return {hashlib.sha256(" ".join(ws[i:i + n]).encode("utf-8")).hexdigest()
             for n in range(1, max_n + 1) for i in range(len(ws) - n + 1)}
+
+
+def title_hashes(title, min_n=3, max_n=6):
+    """Hashes of every min_n to max_n word window of a (long) title, normalised like term_hash."""
+    ws = words(title)
+    return {hashlib.sha256(" ".join(ws[i:i + n]).encode("utf-8")).hexdigest()
+            for n in range(min_n, max_n + 1) for i in range(len(ws) - n + 1)}
+
+
+def utf8_stdout():
+    """Force UTF-8 output (Windows consoles default to a legacy code page) where the stream allows it."""
+    import sys
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")

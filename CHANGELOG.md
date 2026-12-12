@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1
+
+- Windows and non-ASCII text: `scaffold.py` accepts `--description-file`, `--summary-file` and `--summary-pt-file` (UTF-8 files), and every script forces UTF-8 on its output where the stream allows it. The skill notes the `PYTHONUTF8=1` tip.
+- `plugin.json` keywords now come from the skill subject (the repo name) instead of a fixed list.
+- `check_skill.py` external-effect heuristic only counts imperative or agent-action sentences: sentences with a negation ("never", "no", "not", "cannot", "nunca", "não") and everything under a stage's "Quality checks", "Pitfalls" or "Safety" lines are ignored. A stage that states it has no external effect needs no "Confirm" line. New tests for false and true positives.
+- `check_skill.py --ban-title "<full title>"` stores the hashes of every 3 to 6 word window of a long title.
+- "(forge advice)" marks are required only on claims in a stage's Goal, Output and Agent does lines; structural lines need none, and the Quality checks and Pitfalls sections carry one header note, "(forge advice unless stated)". The fidelity review ignores structural lines, restructuring of a lecture into a workflow, and deliberate deviations listed in a local `<note>.deviations.md` kept outside the repo; it runs until the lists are empty, at most 4 rounds, then reports the rest to the user before publishing.
+- Skill steps: delete the template comment and guidance sentences when writing the body; the video note's empty placeholders and Reference section are ignorable; exact precheck for `skill-video-notes` (`claude plugin list`, entry enabled, no version pin); the trigger test's should-not request is a nearby but different task in the same domain.
+
 ## 0.4.0
 
 - skill-forge works for any subject: a generated skill is no longer limited to video making.

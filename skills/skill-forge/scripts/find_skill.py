@@ -14,7 +14,7 @@ import json
 import subprocess
 import sys
 
-from refs import extract_id, fingerprint
+from refs import utf8_stdout, extract_id, fingerprint
 
 OWNER = "lukeware-hub"
 FILES = [".skill-forge/source.json", "README.md"]
@@ -102,4 +102,5 @@ def main(argv=None, gh=run_gh):
 
 
 if __name__ == "__main__":
+    utf8_stdout()
     sys.exit(main())

@@ -7,7 +7,7 @@ import re
 import sys
 from pathlib import Path
 
-from refs import extract_id, fingerprint
+from refs import extract_id, fingerprint, utf8_stdout
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 REPO_RE = re.compile(r"^skill-[a-z0-9-]+$")
@@ -68,7 +68,7 @@ ACTION_RULE = ("Never execute an action with an external effect (an order or tra
                "something published, deleted or written to an account) without an explicit yes in chat for that action; "
                "a stage that has such an effect carries a \"Confirm with the person before:\" line. Prefer read-only, "
                "sandbox or paper modes by default.")
-FORGE_VERSION = "0.4.0"
+FORGE_VERSION = "0.4.1"
 TYPES = ["method", "tool-tutorial", "tips-list", "lecture", "coding"]
 TYPE_NOTES = {
     "method": "One concept skill with tool-neutral steps: no product, vendor, model or app names in the steps; "
@@ -85,11 +85,20 @@ TOOLS_TXT = ("# Tool, product, vendor and model names to keep out of SKILL.md st
              "# check_skill.py fails if any appears in SKILL.md.\n")
 
 
+RAW_JSON_KEYS = {"keywords"}
+
+
+def keywords_for(repo):
+    """plugin.json keywords come from the skill subject: 'skill' plus the words of the repo name."""
+    words = [w for w in repo.split("-") if w and w != "skill"]
+    return ", ".join(json.dumps(w) for w in ["skill"] + words)
+
+
 def render(text, values, as_json=False):
     for key, val in values.items():
         if val == "":
             text = text.replace("{{" + key + "}}\n\n", "")
-        if as_json:
+        if as_json and key not in RAW_JSON_KEYS:
             val = json.dumps(val, ensure_ascii=False)[1:-1]
         text = text.replace("{{" + key + "}}", val)
     return text
@@ -99,10 +108,13 @@ def parse(argv):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--repo", required=True, help="repo and plugin name, skill-<topic>")
     p.add_argument("--skill", required=True, help="skill name (kebab-case)")
-    p.add_argument("--description", required=True)
+    p.add_argument("--description", help="what the skill does and when to use it")
+    p.add_argument("--description-file", help="UTF-8 file holding the description (use it on Windows with non-ASCII text)")
     p.add_argument("--summary", help="short human summary for plugin.json, marketplace.json and the README "
                                      "(default: the description)")
+    p.add_argument("--summary-file", help="UTF-8 file holding the summary (replaces --summary)")
     p.add_argument("--summary-pt", help="the same summary in Portuguese for README.pt-BR.md (default: --summary)")
+    p.add_argument("--summary-pt-file", help="UTF-8 file holding the Portuguese summary (replaces --summary-pt)")
     p.add_argument("--video", action="append", default=[], metavar="URL",
                    help="source video url, repeatable; used only to compute a private fingerprint, never written")
     p.add_argument("--type", default="method", choices=TYPES, dest="source_type",
@@ -118,6 +130,15 @@ def parse(argv):
     p.add_argument("--date", default=datetime.date.today().isoformat(), help="date of the sources (default: today); its month dates the examples")
     p.add_argument("--force", action="store_true", help="write into a non-empty folder")
     args = p.parse_args(argv)
+    for name in ("description", "summary", "summary_pt"):
+        path = getattr(args, name + "_file")
+        if path:
+            try:
+                setattr(args, name, Path(path).read_text(encoding="utf-8-sig").strip())
+            except OSError as e:
+                p.error(f"cannot read --{name.replace('_', '-')}-file: {e}")
+    if not args.description:
+        p.error("--description or --description-file is required")
     if not REPO_RE.match(args.repo):
         p.error("--repo must match ^skill-[a-z0-9-]+$")
     if not re.match(r"^[a-z0-9][a-z0-9-]*$", args.skill):
@@ -148,6 +169,7 @@ def main(argv=None):
         "summary": summary,
         "summary_pt": args.summary_pt or summary,
         "month": args.date[:7],
+        "keywords": keywords_for(args.repo),
         "type": args.source_type,
         "type_note": TYPE_NOTES[args.source_type],
         "action_rule": ACTION_RULE,
@@ -191,4 +213,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    utf8_stdout()
     sys.exit(main())

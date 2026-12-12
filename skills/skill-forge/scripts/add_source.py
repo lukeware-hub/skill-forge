@@ -15,7 +15,7 @@ import re
 import sys
 from pathlib import Path
 
-from refs import extract_id, fingerprint
+from refs import utf8_stdout, extract_id, fingerprint
 
 
 def bump_minor(version):
@@ -74,4 +74,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    utf8_stdout()
     sys.exit(main())

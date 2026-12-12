@@ -349,3 +349,57 @@ def test_ban_needs_a_term(repo, capsys):
 def test_git_folder_is_not_scanned(repo):
     add(repo, ".git/config", "https://youtu.be/abc123def45\n")
     assert check_skill.check(repo) == []
+
+
+STAGE = "## Method\n\n### Stage 1: act\n\n- Agent does: {line}\n"
+
+
+@pytest.mark.parametrize("line", [
+    "no reading is an instruction to buy.",
+    "never send anything without a yes.",
+    "nunca publique sem confirmar.",
+    "this stage has no external effect, it only reads files.",
+    "does not delete anything.",
+])
+def test_effect_words_in_negations_are_ignored(line):
+    assert check_skill.effect_word(STAGE.format(line=line)) is None
+
+
+def test_effect_words_under_passive_labels_are_ignored():
+    body = ("- Agent does: reads the file.\n- Quality checks:\n  - the report is ready to send.\n"
+            "- Pitfalls: people buy too early.\n- Safety: delete nothing.\n")
+    assert check_skill.effect_word(body) is None
+
+
+@pytest.mark.parametrize("line,word", [
+    ("sends the order to the broker.", "sends"),
+    ("Never skip checks. Then publish the page.", "publish"),
+    ("pays the invoice through the connector.", "pays"),
+])
+def test_effect_words_in_actions_are_found(line, word):
+    assert check_skill.effect_word(STAGE.format(line=line)) == word
+
+
+def test_effect_word_after_passive_label_resumes_at_next_field():
+    body = "- Quality checks: fine.\n- Agent does: sends it.\n"
+    assert check_skill.effect_word(body) == "sends"
+
+
+def test_ban_title_hashes_every_window(repo, capsys):
+    title = "One two three four five six seven"
+    assert check_skill.main([str(repo), "--ban-title", title]) == 0
+    hashes = (repo / ".skill-forge" / "banned.txt").read_text(encoding="utf-8").split()
+    assert len(hashes) == 5 + 4 + 3 + 2
+    skill = repo / "skills/demo/SKILL.md"
+    skill.write_text(skill.read_text(encoding="utf-8") + "\nA note: two, three; four!\n", encoding="utf-8")
+    assert any("banned.txt" in p for p in check_skill.check(repo))
+    assert check_skill.main([str(repo), "--ban-title", title]) == 0  # idempotent
+    assert (repo / ".skill-forge" / "banned.txt").read_text(encoding="utf-8").split() == hashes
+
+
+def test_ban_title_ignores_short_windows_and_needs_three_words(repo, capsys):
+    assert check_skill.main([str(repo), "--ban-title", "only two"]) == 1
+    check_skill.main([str(repo), "--ban-title", "alpha beta gamma delta"])
+    skill = repo / "skills/demo/SKILL.md"
+    skill.write_text(skill.read_text(encoding="utf-8") + "\nalpha beta is fine\n", encoding="utf-8")
+    assert not any("banned.txt" in p for p in check_skill.check(repo))

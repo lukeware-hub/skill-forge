@@ -201,3 +201,48 @@ def test_date_arg_sets_source_date_and_example_month(tmp_path):
                           "--video", "https://youtu.be/abc123def45", "--date", "2026-01-02", "--out", str(out)]) == 0
     assert json.loads((out / ".skill-forge/source.json").read_text())["date"] == "2026-01-02"
     assert "(example, as of 2026-01)" in (out / "skills/d/references/examples.md").read_text(encoding="utf-8")
+
+
+def test_text_files_carry_non_ascii(tmp_path):
+    d = tmp_path / "d.txt"
+    d.write_text("Use quando o usuário disser “ação”.", encoding="utf-8")
+    s = tmp_path / "s.txt"
+    s.write_text("Resumo curto: coração", encoding="utf-8")
+    out = tmp_path / "skill-demo"
+    assert scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description-file", str(d),
+                          "--summary-file", str(s), "--summary-pt-file", str(s), "--out", str(out)]) == 0
+    plugin = json.loads((out / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+    assert plugin["description"] == "Resumo curto: coração"
+    assert "ação" in (out / "skills/demo/SKILL.md").read_text(encoding="utf-8")
+
+
+def test_description_is_required_and_file_must_exist(tmp_path):
+    with pytest.raises(SystemExit):
+        scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--out", str(tmp_path / "x")])
+    with pytest.raises(SystemExit):
+        scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description-file",
+                       str(tmp_path / "missing.txt"), "--out", str(tmp_path / "x")])
+
+
+def test_keywords_come_from_the_subject_and_not_youtube(tmp_path):
+    out = tmp_path / "skill-budget-planning"
+    assert run(out, repo="skill-budget-planning") == 0
+    plugin = json.loads((out / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+    assert plugin["keywords"] == ["skill", "budget", "planning"]
+
+
+def test_scripts_force_utf8_stdout(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    script = Path(scaffold.__file__)
+    d = tmp_path / "d.txt"
+    d.write_text("Use ação", encoding="utf-8")
+    out = tmp_path / "saída→"
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+    env.pop("PYTHONUTF8", None)
+    r = subprocess.run([sys.executable, str(script), "--repo", "skill-x", "--skill", "x", "--description-file", str(d),
+                        "--out", str(out)], capture_output=True, env=env)
+    assert r.returncode == 0, r.stderr
+    assert "saída→".encode("utf-8") in r.stdout

@@ -18,5 +18,7 @@ For each request below, answer only "yes" (the skill should be used) or "no", wi
 3. "<request that should NOT trigger, on a nearby but different topic>"
 ```
 
+For request 3 pick a nearby but different task in the same domain (for example, for a skill that builds a budget, a request to explain what inflation is), not something unrelated: an unrelated request proves nothing about the description.
+
 Expected: yes, yes, no. If any answer differs, fix the description (add the missing trigger phrase or narrow it) and
 run the test again with a fresh subagent.

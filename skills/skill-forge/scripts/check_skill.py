@@ -3,6 +3,7 @@
 
 Usage: check_skill.py [repo] [--skip-concept]
        check_skill.py [repo] --ban "term"   (adds the hash of a channel name, title or author to banned.txt)
+       check_skill.py [repo] --ban-title "full title"   (adds the hashes of every 3 to 6 word window of a long title)
 
 The source type is read from .skill-forge/source.json (default "method"): the tool-name ban applies only to
 method, tips-list and lecture; tool-tutorial needs an "Other options" heading; every "### Stage" block must
@@ -29,7 +30,10 @@ Safety rule: .skill-forge/source.json may carry "domain" (general | finance | he
 general); any other domain than general needs a "## Safety" heading in SKILL.md.
 
 Actions rule (simple heuristic): a "### Stage" block that uses an effect word (order, trade, buy, sell, pay, transfer, send,
-publish, delete; whole words, "in order" excluded) must contain a "Confirm with the person before:" line.
+publish, delete; whole words, "in order" excluded) must contain a "Confirm with the person before:" line. Only
+imperative or agent-action context counts: a sentence with a negation ("never", "no", "not", "n't", "cannot",
+"nunca", "não", "nao") is ignored (so "no reading is an instruction to buy" and "this stage has no external effect"
+pass), and so is everything under a "Quality checks", "Pitfalls" or "Safety" label inside the stage.
 
 Concept checks (required headings in SKILL.md, tool names from .skill-forge/tools.txt kept out of SKILL.md,
 references/examples.md present; the examples file may name tools freely) run
@@ -41,7 +45,8 @@ import re
 import sys
 from pathlib import Path
 
-from refs import HEX64, PROV_RE, SOURCE_HEADING, URL_FIND, ids_in, ngram_hashes, term_hash
+from refs import (HEX64, PROV_RE, SOURCE_HEADING, URL_FIND, ids_in, ngram_hashes, term_hash, title_hashes,
+                  utf8_stdout, words)
 
 
 def load_json(path, problems):
@@ -89,6 +94,29 @@ DOMAINS = ["general", "finance", "health", "legal", "safety-critical"]
 EFFECT_RE = re.compile(r"(?<!in )\b(orders?|trad(?:e|es|ing)|buy(?:s|ing)?|sell(?:s|ing)?|pay(?:s|ing|ment|ments)?|"
                        r"transfer(?:s|ring)?|send(?:s|ing)?|publish(?:es|ing)?|delet(?:e|es|ing))\b", re.I)
 BAN_TYPES = ["method", "tips-list", "lecture"]
+NEGATION_RE = re.compile(r"\b(?:never|no|not|cannot|nunca|n[ãa]o|nem)\b|n't\b", re.I)
+PASSIVE_LABEL_RE = re.compile(r"^\s*(?:[-*]\s*)?\**(Quality checks|Pitfalls|Safety)\**\s*:?", re.I)
+FIELD_LINE_RE = re.compile(r"^[-*]\s*\**(?:Goal|Input|Output|Capability needed|Agent does|Person does|"
+                           r"If no tool is available|Confirm with the person before)\**\s*:", re.I)
+
+
+def effect_word(body):
+    """First effect word used in an imperative or agent-action sentence of a stage, or None."""
+    passive = False
+    for line in body.splitlines():
+        if PASSIVE_LABEL_RE.match(line):
+            passive = True
+        elif FIELD_LINE_RE.match(line):
+            passive = False
+        if passive:
+            continue
+        for sentence in re.split(r"(?<=[.!?;])\s+", line):
+            if NEGATION_RE.search(sentence):
+                continue
+            m = EFFECT_RE.search(sentence)
+            if m:
+                return m.group(0)
+    return None
 
 
 def stage_blocks(text):
@@ -112,9 +140,9 @@ def check_concept(rel, text, tools, source_type="method", domain="general"):
     for head, body in stage_blocks(text):
         if "Agent does:" not in body:
             problems.append(f"{rel}: '### {head}' has no 'Agent does:' line")
-        m = EFFECT_RE.search(body)
-        if m and "Confirm with the person before:" not in body:
-            problems.append(f"{rel}: '### {head}' mentions {m.group(0)!r} (an external effect) but has no "
+        word = effect_word(body)
+        if word and "Confirm with the person before:" not in body:
+            problems.append(f"{rel}: '### {head}' mentions {word!r} (an external effect) but has no "
                             "'Confirm with the person before:' line")
     if domain != "general" and "safety" not in [h.lower() for h, _ in sections(text)]:
         problems.append(f"{rel}: missing heading 'Safety' (domain {domain})")
@@ -404,6 +432,22 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     concept = "--skip-concept" not in argv
     args = [a for a in argv if a != "--skip-concept"]
+    if "--ban-title" in args:
+        i = args.index("--ban-title")
+        title = args[i + 1] if i + 1 < len(args) else ""
+        rest = args[:i] + args[i + 2:]
+        repo = Path(rest[0] if rest else ".")
+        if len(words(title)) < 3:
+            print("error: --ban-title needs a title of at least 3 words", file=sys.stderr)
+            return 1
+        f = repo / ".skill-forge" / "banned.txt"
+        f.parent.mkdir(exist_ok=True)
+        have = f.read_text(encoding="utf-8").splitlines() if f.is_file() else []
+        new = [h for h in sorted(title_hashes(title)) if h not in have]
+        if new:
+            f.write_text("\n".join(have + new) + "\n", encoding="utf-8", newline="\n")
+        print(f"Banned {len(new)} title windows (stored as hashes)")
+        return 0
     if "--ban" in args:
         i = args.index("--ban")
         term = args[i + 1] if i + 1 < len(args) else ""
@@ -432,4 +476,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    utf8_stdout()
     sys.exit(main())

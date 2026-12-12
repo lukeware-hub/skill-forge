@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 from add_source import bump_minor, edit_file, set_version
-from refs import HEX64, PROV_RE, SOURCE_HEADING, URL_TOKEN, fingerprint, ids_in, term_hash
+from refs import utf8_stdout, HEX64, PROV_RE, SOURCE_HEADING, URL_TOKEN, fingerprint, ids_in, term_hash
 from scaffold import FORGE_VERSION, TYPES
 
 REQ_EN = " or Claude Cowork (the Claude desktop app)"
@@ -234,4 +234,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    utf8_stdout()
     sys.exit(main())
