@@ -1,0 +1,63 @@
+# {{repo}}
+
+English | [Português](README.pt-BR.md)
+
+A Claude Code plugin with one skill, `{{skill}}`.
+
+{{description}}
+
+## Source video
+
+This skill was learned from:
+
+{{source_urls}}
+
+## Requirements
+
+- [Claude Code](https://docs.claude.com/en/docs/claude-code)
+
+## Install
+
+**Option A: inside Claude Code** (type these in the chat box):
+
+```
+/plugin marketplace add lukeware-hub/{{repo}}
+/plugin install {{repo}}@{{repo}}
+```
+
+**Option B: from a terminal:**
+
+```
+claude plugin marketplace add lukeware-hub/{{repo}}
+claude plugin install {{repo}}@{{repo}}
+```
+
+**Option C: ask Claude.** Say: "install the {{repo}} plugin from the lukeware-hub/{{repo}} marketplace".
+Claude runs the commands of option B.
+
+Then **start a new Claude Code session** (or restart the app) so the skill is loaded. Check it with
+`claude plugin list`: you should see `{{repo}}@{{repo}}`, status enabled.
+
+## Use it
+
+Ask Claude Code in your own words; the skill is chosen from its description.
+
+## Update and uninstall
+
+Update (then start a new session):
+
+```
+claude plugin marketplace update {{repo}}
+claude plugin update {{repo}}@{{repo}}
+```
+
+Uninstall:
+
+```
+claude plugin uninstall {{repo}}@{{repo}}
+claude plugin marketplace remove {{repo}}
+```
+
+## License
+
+[MIT](LICENSE)
