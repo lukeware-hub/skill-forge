@@ -10,7 +10,7 @@ from pathlib import Path
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 REPO_RE = re.compile(r"^skill-[a-z0-9-]+$")
 GITIGNORE = "__pycache__/\n*.pyc\n.pytest_cache/\n"
-FORGE_VERSION = "0.2.1"
+FORGE_VERSION = "0.2.2"
 TYPES = ["method", "tool-tutorial", "tips-list", "lecture", "coding"]
 TYPE_NOTES = {
     "method": "One concept skill with tool-neutral steps: no product, vendor, model or app names in the steps; "

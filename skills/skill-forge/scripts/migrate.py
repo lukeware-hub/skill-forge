@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Upgrade an existing generated skill repo to the current skill-forge format.
 
-Usage: migrate.py <repo> [--type TYPE] [--version X.Y.Z] [--date YYYY-MM-DD]
+Usage: migrate.py <repo> [--type TYPE] [--version X.Y.Z] [--date YYYY-MM-DD] [--dry-run]
 
 Writes .skill-forge/source.json from the Sources section if missing (urls and the channel in parentheses), adds Cowork
 to the README Requirements and Option D (EN and PT) if missing, adds the provenance line (EN in SKILL.md and README.md,
 PT in README.pt-BR.md) if missing, then bumps the minor version (or sets --version) in plugin.json and marketplace.json
 and adds a CHANGELOG entry. Nothing changed means nothing bumped (idempotent). It does not invent "Agent does:" lines:
-it lists the stages that lack them.
+--dry-run prints the planned changes and writes nothing. It lists the stages that lack them.
 """
 import argparse
 import datetime
@@ -31,6 +31,8 @@ OPT_D_PT = ("**Opção D: app desktop do Claude / Cowork.** Nas configurações 
             "marketplace `lukeware-hub/{repo}` e instale `{repo}`, ou peça ao Claude lá: \"instale o plugin {repo} "
             "do marketplace lukeware-hub/{repo}\". O caminho exato do menu pode mudar entre versões do app; se não "
             "achar, peça ao Claude.\n")
+PROV_RE = re.compile(r"v[ií]deos?\s+(?:belongs?\s+to\s+(?:its|their|the)\s+authors?"
+                     r"|pertence(?:m)?\s+(?:ao|aos|à|às)\s+(?:seus?|suas?)\s+autor(?:es|as?)?)", re.I)
 SOURCE_LINE = re.compile(r"^-\s+<?(https?://[^\s>]+)>?\s*(?:\(([^)]*)\))?\s*$")
 
 
@@ -43,9 +45,13 @@ def parse_sources(text):
     return out
 
 
+def has_provenance(text):
+    return bool(PROV_RE.search(text))
+
+
 def add_provenance(text, line, heading_re):
-    """Put line after the last source bullet of the sources section, unless the text already has it."""
-    if line in text:
+    """Put line after the last source bullet of the sources section, unless the text already says it."""
+    if has_provenance(text):
         return text
     lines = text.split("\n")
     start = next((i for i, ln in enumerate(lines) if re.match(heading_re, ln)), None)
@@ -87,6 +93,7 @@ def main(argv=None):
     p.add_argument("repo")
     p.add_argument("--type", default="method", choices=TYPES, dest="source_type")
     p.add_argument("--version")
+    p.add_argument("--dry-run", action="store_true", dest="dry_run")
     p.add_argument("--date", default=datetime.date.today().isoformat())
     args = p.parse_args(argv)
     repo = Path(args.repo)
@@ -104,19 +111,22 @@ def main(argv=None):
         sources = parse_sources(skills[0].read_text(encoding="utf-8"))
         if not sources and (repo / "README.md").is_file():
             sources = parse_sources((repo / "README.md").read_text(encoding="utf-8"))
-        src_file.parent.mkdir(exist_ok=True)
         data = {"type": args.source_type,
                 "sources": [{"url": u, "channel": c, "date": args.date} for u, c in sources],
                 "forge_version": FORGE_VERSION}
-        src_file.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        if not args.dry_run:
+            src_file.parent.mkdir(exist_ok=True)
+            src_file.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8",
+                                newline="\n")
         changes.append(f"wrote .skill-forge/source.json ({len(sources)} sources, type {args.source_type})")
 
     def tracked(path, fn, what):
         if path.is_file():
             before = path.read_text(encoding="utf-8")
-            edit_file(path, fn)
-            if path.read_text(encoding="utf-8") != before:
+            if fn(before) != before:
                 changes.append(what)
+                if not args.dry_run:
+                    edit_file(path, fn)
 
     for s in skills:
         tracked(s, lambda t: add_provenance(t, PROV_EN, r"^#{1,6}\s+Sources\s*$"), "provenance line in SKILL.md")
@@ -127,7 +137,9 @@ def main(argv=None):
             "provenance line in README.pt-BR.md")
     tracked(repo / "README.pt-BR.md", lambda t: add_cowork(t, name, True), "Cowork in README.pt-BR.md")
 
-    if changes:
+    if changes and args.dry_run:
+        print(f"Would migrate {repo}: " + "; ".join(changes) + ".")
+    elif changes:
         new = args.version or bump_minor(plugin["version"])
         set_version(plugin_file, new, False)
         market = repo / ".claude-plugin" / "marketplace.json"

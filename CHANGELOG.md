@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- `migrate.py` fixed: it now recognises the provenance line in every form (EN singular and plural, pt-BR singular and plural, any case), so a repo already in the current format gets no duplicate line, no version bump and no CHANGELOG entry. New `--dry-run` prints the planned changes and writes nothing.
+
 ## 0.2.1
 
 - Step 0 (dedup) fixed: new `scripts/find_skill.py` replaces `gh search code` (which broke on video ids that start with "-" and returned nothing for repos that are not indexed). It lists the `skill-*` repos, reads `.skill-forge/source.json`, `README.md` and `skills/*/SKILL.md` through `gh api` and prints JSON `{url_hits, concept_hits, errors}`; exit 0 nothing found, 2 URL hit, 3 concept hit only, 1 `gh` failure (a failed search is "unknown", never "not found").

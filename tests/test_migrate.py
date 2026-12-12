@@ -69,3 +69,59 @@ def test_sources_from_readme_when_skill_has_none(tmp_path):
     migrate.main([str(r)])
     src = json.loads((r / ".skill-forge/source.json").read_text(encoding="utf-8"))
     assert [x["url"] for x in src["sources"]] == ["https://youtu.be/xyz98765432"]
+
+
+REAL_EN = "Method summarised in own words; the videos belong to their authors."
+REAL_PT = "Método resumido com palavras próprias; os vídeos pertencem aos seus autores."
+
+
+def make_current(tmp_path):
+    """Shape of a repo already in the current format (plural provenance, Cowork present, source.json present)."""
+    r = make_old(tmp_path)
+    s = r / "skills/old/SKILL.md"
+    w(s, s.read_text(encoding="utf-8") + "\n" + REAL_EN + " Extra sentence.\n")
+    e, p = r / "README.md", r / "README.pt-BR.md"
+    w(e, e.read_text(encoding="utf-8").replace("## Requirements", REAL_EN + "\n\n## Requirements"))
+    w(p, p.read_text(encoding="utf-8").replace("## Requisitos", REAL_PT + "\n\n## Requisitos"))
+    migrate.main([str(r), "--version", "0.2.0"])
+    return r
+
+
+def snapshot(r):
+    return {p: p.read_bytes() for p in r.rglob("*") if p.is_file()}
+
+
+def test_plural_provenance_is_recognised(tmp_path, capsys):
+    r = make_current(tmp_path)
+    before = snapshot(r)
+    capsys.readouterr()
+    assert migrate.main([str(r)]) == 0
+    assert "Nothing to migrate" in capsys.readouterr().out
+    assert snapshot(r) == before
+    assert (r / "README.md").read_text(encoding="utf-8").count("belong") == 1
+
+
+def test_provenance_variants():
+    for v in ["the video belongs to its author", "The Videos Belong To Their Authors", "os vídeos pertencem aos seus autores",
+              "o vídeo pertence ao seu autor", "O VIDEO PERTENCE AO SEU AUTOR"]:
+        assert migrate.has_provenance(f"x; {v}.")
+    assert not migrate.has_provenance("Method summarised in own words.")
+
+
+def test_dry_run_writes_nothing(tmp_path, capsys):
+    r = make_old(tmp_path)
+    before = snapshot(r)
+    assert migrate.main([str(r), "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "Would migrate" in out and "provenance line in SKILL.md" in out and "source.json" in out
+    assert snapshot(r) == before
+    assert not (r / ".skill-forge").exists()
+
+
+def test_dry_run_on_current_repo_says_nothing(tmp_path, capsys):
+    r = make_current(tmp_path)
+    before = snapshot(r)
+    capsys.readouterr()
+    assert migrate.main([str(r), "--dry-run"]) == 0
+    assert "Nothing to migrate" in capsys.readouterr().out
+    assert snapshot(r) == before
