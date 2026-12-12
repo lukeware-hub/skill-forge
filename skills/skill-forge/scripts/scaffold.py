@@ -68,7 +68,7 @@ ACTION_RULE = ("Never execute an action with an external effect (an order or tra
                "something published, deleted or written to an account) without an explicit yes in chat for that action; "
                "a stage that has such an effect carries a \"Confirm with the person before:\" line. Prefer read-only, "
                "sandbox or paper modes by default.")
-FORGE_VERSION = "0.4.1"
+FORGE_VERSION = "0.4.2"
 TYPES = ["method", "tool-tutorial", "tips-list", "lecture", "coding"]
 TYPE_NOTES = {
     "method": "One concept skill with tool-neutral steps: no product, vendor, model or app names in the steps; "
@@ -199,6 +199,7 @@ def main(argv=None):
                    "forge_version": FORGE_VERSION, "domain": args.domain}
     (out / ".skill-forge" / "source.json").write_text(json.dumps(source_json, indent=2, ensure_ascii=False) + "\n",
                                                       encoding="utf-8", newline="\n")
+    (out / ".gitattributes").write_text("* text=auto eol=lf\n", encoding="utf-8", newline="\n")
     gitignore = GITIGNORE + (SCRIPTS_GITIGNORE if args.with_scripts else "")
     (out / ".gitignore").write_text(gitignore, encoding="utf-8", newline="\n")
     if args.with_scripts:

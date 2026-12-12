@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+
+- The generated `SKILL.md` no longer carries writer-only instructions: the Method intro keeps the run-time sentence plus one reader sentence ("Lines ending in (forge advice) are guidance added beyond the original method."). The marking rule lives only in skill-forge's own `SKILL.md`. `check_skill.py` fails a generated `SKILL.md` that holds writer-only phrases ("Mark with", "an unmarked claim", "Structural lines", "need no mark").
+- Per-stage label pre-filled as "Quality checks (forge advice unless stated):"; items the source really says end with "(from the method)" (documented in `SKILL.md` and the fidelity review; replaces ad-hoc wording).
+- Fidelity review severity: each item is tagged major or minor; the loop ends when no major item remains (at most 4 rounds); minor items are listed to the user before publishing. Invented scope is the Goal, Output and Agent does lines and the Method intro, everywhere.
+- `scaffold.py` writes a `.gitattributes` with `* text=auto eol=lf`.
+
 ## 0.4.1
 
 - Windows and non-ASCII text: `scaffold.py` accepts `--description-file`, `--summary-file` and `--summary-pt-file` (UTF-8 files), and every script forces UTF-8 on its output where the stream allows it. The skill notes the `PYTHONUTF8=1` tip.

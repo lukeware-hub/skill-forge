@@ -246,3 +246,20 @@ def test_scripts_force_utf8_stdout(tmp_path):
                         "--out", str(out)], capture_output=True, env=env)
     assert r.returncode == 0, r.stderr
     assert "saída→".encode("utf-8") in r.stdout
+
+
+def test_generated_skill_has_reader_sentences_only_and_label(tmp_path):
+    out = tmp_path / "skill-demo"
+    run(out)
+    skill = (out / "skills/demo/SKILL.md").read_text(encoding="utf-8")
+    assert "Lines ending in (forge advice) are guidance added beyond the original method." in skill
+    assert "only hands the rest to the person." in skill
+    for phrase in ["Mark with", "an unmarked claim", "Structural lines", "need no mark"]:
+        assert phrase not in skill, phrase
+    assert "- Quality checks (forge advice unless stated):" in skill
+
+
+def test_scaffold_writes_gitattributes(tmp_path):
+    out = tmp_path / "skill-demo"
+    run(out)
+    assert (out / ".gitattributes").read_bytes() == b"* text=auto eol=lf\n"

@@ -135,8 +135,15 @@ def stage_blocks(text):
     return blocks
 
 
+WRITER_ONLY_RE = re.compile(r"mark with|an unmarked claim|structural lines|needs? no mark", re.I)
+
+
 def check_concept(rel, text, tools, source_type="method", domain="general"):
     problems = []
+    m = WRITER_ONLY_RE.search(text)
+    if m:
+        problems.append(f"{rel}: writer-only instruction left in the generated skill ({m.group(0)!r}); "
+                        "the marking rule belongs to skill-forge, not to the generated SKILL.md")
     for head, body in stage_blocks(text):
         if "Agent does:" not in body:
             problems.append(f"{rel}: '### {head}' has no 'Agent does:' line")
@@ -181,7 +188,7 @@ def check_placeholders(rel, text):
             problems.append(f"{rel}: placeholder {m.group(0)[:40]!r} not replaced")
             break
     for label in FIELD_LABELS:
-        if re.search(rf"^\s*[-*]\s*{re.escape(label)}:\s*$", plain, re.M):
+        if re.search(rf"^\s*[-*]\s*{re.escape(label)}(?: \([^)]*\))?:\s*$", plain, re.M):
             problems.append(f"{rel}: empty '{label}:' field (template placeholder)")
     for sentence in GUIDANCE:
         if sentence in text:

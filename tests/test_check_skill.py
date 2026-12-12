@@ -20,7 +20,7 @@ def fill(out):
         t = t.replace("Stages. For each: goal, input, output, the capability needed, what the agent does, "
                       "what the person does, quality checks.", "Two stages.")
         t = re.sub(r"<(?![^<>\n]*(?:://|@))[A-Za-z][^<>\n]*>", "Real text", t)
-        t = re.sub(r"(^- (?:Goal|Input|Output|Capability needed|Quality checks)):[ \t]*$", r"\1: real", t, flags=re.M)
+        t = re.sub(r"(^- (?:Goal|Input|Output|Capability needed|Quality checks(?: \([^)]*\))?)):[ \t]*$", r"\1: real", t, flags=re.M)
         f.write_text(t, encoding="utf-8")
 
 
@@ -403,3 +403,19 @@ def test_ban_title_ignores_short_windows_and_needs_three_words(repo, capsys):
     skill = repo / "skills/demo/SKILL.md"
     skill.write_text(skill.read_text(encoding="utf-8") + "\nalpha beta is fine\n", encoding="utf-8")
     assert not any("banned.txt" in p for p in check_skill.check(repo))
+
+
+@pytest.mark.parametrize("phrase", ["Mark with", "An unmarked claim", "Structural lines", "needs no mark",
+                                    "need no mark"])
+def test_writer_only_phrase_in_generated_skill_fails(repo, phrase):
+    f = repo / "skills/demo/SKILL.md"
+    f.write_text(f.read_text(encoding="utf-8") + f"\n{phrase} is a writer instruction.\n", encoding="utf-8")
+    assert any("writer-only" in p for p in check_skill.check(repo))
+
+
+def test_unfilled_stage_quality_checks_label_fails(repo):
+    f = repo / "skills/demo/SKILL.md"
+    t = f.read_text(encoding="utf-8").replace("- Quality checks (forge advice unless stated): real",
+                                             "- Quality checks (forge advice unless stated):")
+    f.write_text(t, encoding="utf-8")
+    assert any("Quality checks" in p for p in check_skill.check(repo))
