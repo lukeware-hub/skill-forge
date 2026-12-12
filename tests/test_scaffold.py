@@ -115,3 +115,18 @@ def test_generated_files_end_with_single_newline(tmp_path):
     for rel in ["README.md", "README.pt-BR.md", "CHANGELOG.md", "skills/demo/SKILL.md"]:
         text = (out / rel).read_text(encoding="utf-8")
         assert text.endswith("\n") and not text.endswith("\n\n"), rel
+
+
+def test_examples_reference_file_created(tmp_path):
+    out = tmp_path / "skill-demo"
+    assert run(out) == 0
+    text = (out / "skills/demo/references/examples.md").read_text(encoding="utf-8")
+    assert "suggestions" in text and "outdated" in text
+    assert "Seen in source" in text and "Alternatives" in text
+    assert "{{" not in text
+    assert text.endswith("\n") and not text.endswith("\n\n")
+
+
+def test_skill_template_points_to_examples():
+    text = (scaffold.TEMPLATES / "SKILL.md.tmpl").read_text(encoding="utf-8")
+    assert "references/examples.md" in text

@@ -30,7 +30,8 @@ Tool-neutral stages. For each: goal, input, output, the capability needed, quali
 
 1. List the capability each stage needs (for example "a text-to-video generator that accepts a start image").
 2. Detect what the user already has.
-3. Offer the options as a multiple-choice question, recommended first with the reason. The USER decides.
+3. Read `references/examples.md`: it holds concrete suggestions (tools, settings, code, commands, prompt patterns) seen in the source or known as alternatives, each with source and date. Offer them as a multiple-choice question, recommended first with the reason. The USER decides. Flag any example that looks outdated (old date, renamed or discontinued tool) instead of presenting it as current.
+4. When the user picks a new path that works and is not in `references/examples.md`, offer to add it there. That change ships as a later version of this skill, with a release and a tag.
 
 ## Quality checks
 

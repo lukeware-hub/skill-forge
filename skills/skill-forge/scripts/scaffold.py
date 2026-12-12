@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Create the skeleton of a skill-<topic> plugin repo from the templates."""
 import argparse
+import datetime
 import json
 import re
 import sys
@@ -62,12 +63,14 @@ def main(argv=None):
         "summary_pt": args.summary_pt or summary,
         "source_heading": "Source videos" if plural else "Source video",
         "source_heading_pt": "Vídeos de origem" if plural else "Vídeo de origem",
+        "date": datetime.date.today().isoformat(),
         "source_urls": "\n".join(lines) if lines else "- (none)",
     }
     files = {
         ".claude-plugin/plugin.json": ("plugin.json.tmpl", True),
         ".claude-plugin/marketplace.json": ("marketplace.json.tmpl", True),
         f"skills/{args.skill}/SKILL.md": ("SKILL.md.tmpl", False),
+        f"skills/{args.skill}/references/examples.md": ("examples.md.tmpl", False),
         "README.md": ("README.md.tmpl", False),
         "README.pt-BR.md": ("README.pt-BR.md.tmpl", False),
         "CHANGELOG.md": ("CHANGELOG.md.tmpl", False),

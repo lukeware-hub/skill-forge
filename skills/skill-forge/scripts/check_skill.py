@@ -3,7 +3,8 @@
 
 Usage: check_skill.py [repo] [--skip-concept]
 
-Concept checks (required headings in SKILL.md, tool names from .skill-forge/tools.txt kept out of the steps) run
+Concept checks (required headings in SKILL.md, tool names from .skill-forge/tools.txt kept out of SKILL.md outside
+Sources, references/examples.md present; the examples file may name tools freely) run
 on every repo except skill-forge itself, which is a generator and not a concept skill; --skip-concept turns them
 off for any other repo.
 """
@@ -101,6 +102,8 @@ def check(repo, concept=True):
         rel = s.relative_to(repo).as_posix()
         if concept and name != "skill-forge":
             problems.extend(check_concept(rel, body, tools))
+            if not (s.parent / "references" / "examples.md").is_file():
+                problems.append(f"{s.parent.relative_to(repo).as_posix()}/references/examples.md: missing")
         if fm is None:
             problems.append(f"{rel}: no frontmatter")
             continue

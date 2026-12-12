@@ -108,3 +108,17 @@ def test_readme_missing_install(repo):
 def test_license_missing(repo):
     (repo / "LICENSE").unlink()
     assert any("LICENSE" in p for p in check_skill.check(repo))
+
+
+def test_examples_file_required_for_concept(repo):
+    (repo / "skills/demo/references/examples.md").unlink()
+    problems = check_skill.check(repo)
+    assert any("references/examples.md" in p for p in problems)
+    assert check_skill.check(repo, concept=False) == []
+    assert check_skill.main([str(repo), "--skip-concept"]) == 0
+
+
+def test_tool_names_allowed_in_examples_file(repo):
+    (repo / ".skill-forge/tools.txt").write_text("AcmeGen\n", encoding="utf-8")
+    (repo / "skills/demo/references/examples.md").write_text("# Examples\n\nAcmeGen (2026-12-12)\n", encoding="utf-8")
+    assert check_skill.check(repo) == []
