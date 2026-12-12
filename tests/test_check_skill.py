@@ -26,6 +26,40 @@ def test_passes_on_skill_forge_itself():
     assert check_skill.check(ROOT) == []
 
 
+def test_missing_concept_headings(repo):
+    (repo / "skills/demo/SKILL.md").write_text(
+        "---\nname: demo\ndescription: Use when demo.\n---\n\n## Method\n", encoding="utf-8")
+    problems = check_skill.check(repo)
+    assert any("What the agent learns" in p for p in problems)
+    assert any("Quality checks" in p for p in problems)
+    assert not any("heading 'Method'" in p for p in problems)
+    assert check_skill.main([str(repo)]) == 1
+
+
+def test_skip_concept_flag(repo):
+    (repo / "skills/demo/SKILL.md").write_text(
+        "---\nname: demo\ndescription: Use when demo.\n---\n", encoding="utf-8")
+    assert check_skill.check(repo, concept=False) == []
+    assert check_skill.main([str(repo), "--skip-concept"]) == 0
+
+
+def test_tools_file_blocks_tool_names(repo):
+    (repo / ".skill-forge/tools.txt").write_text("# names\nAcmeGen\n\nfoo-bar\n", encoding="utf-8")
+    skill = repo / "skills/demo/SKILL.md"
+    text = skill.read_text(encoding="utf-8")
+    skill.write_text(text.replace("## Method", "## Method\n\nRun acmegen now.", 1), encoding="utf-8")
+    problems = check_skill.check(repo)
+    assert any("AcmeGen" in p for p in problems)
+    # allowed inside Sources
+    skill.write_text(text + "\nAcmeGen foo-bar\n", encoding="utf-8")
+    assert not any("AcmeGen" in p for p in check_skill.check(repo))
+
+
+def test_tools_file_absent_is_fine(repo):
+    (repo / ".skill-forge/tools.txt").unlink()
+    assert check_skill.check(repo) == []
+
+
 def edit_json(path, fn):
     data = json.loads(path.read_text(encoding="utf-8"))
     fn(data)

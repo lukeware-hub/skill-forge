@@ -1,12 +1,12 @@
 ---
 name: skill-forge
-description: Use when the user gives YouTube link(s) and wants a new skill learned from the video, turned into its own plugin repo with a release ("cria uma skill a partir desse vídeo", "transforma esse vídeo em skill", "aprende isso desse vídeo e cria uma skill", "make a skill from this video"). Reads the video through skill-video-notes, writes the skill in its own words, validates it and publishes lukeware-hub/skill-<topic> with a release and tag.
+description: Use when the user gives YouTube link(s) and wants a new skill learned from the video, turned into its own plugin repo with a release ("cria uma skill a partir desse vídeo", "transforma esse vídeo em skill", "aprende isso desse vídeo e cria uma skill", "make a skill from this video"). Reads the video through skill-video-notes, writes the skill in its own words, validates it and publishes lukeware-hub/skill-<concept> with a release and tag.
 argument-hint: "<link(s) do YouTube> [pasta de destino]"
 ---
 
 # skill-forge
 
-Turn what one or more YouTube videos teach into a NEW Claude Code skill, in its own repo `lukeware-hub/skill-<topic>`, with a release and a tag. Scripts are in `scripts/` and templates in `templates/`, in this skill's base directory; call them by full path.
+Turn what one or more YouTube videos teach into a NEW Claude Code skill, in its own repo `lukeware-hub/skill-<concept>`, with a release and a tag. Scripts are in `scripts/` and templates in `templates/`, in this skill's base directory; call them by full path.
 
 ## 1. Precheck
 
@@ -31,28 +31,40 @@ gh auth login
 - For each link, call `skill-video-notes:video-notes` and ask for Markdown. Read the full note.
 - Only if the video clearly depends on what is on screen (UI clicks, code shown but not spoken), offer `skill-video-offline:video-offline` to download the MP4 and look at frames. Never download without the user's yes.
 
-## 3. Extract the procedure
+## 3. Extract the concept
 
-- Write the procedure in your own words: when to use it, the steps, the exact commands, the pitfalls. Never copy the transcript or long quotes.
-- If several videos disagree, say so and ask which wins.
-- Propose, as a multiple-choice question (recommended first, with the reason): the repo name `skill-<topic>` (kebab-case, prefix `skill-`), the skill name, and the description (starts with "Use when", lists trigger phrases in the user's language).
-- Do not go on until the user picks.
+**Principle: a generated skill teaches a CONCEPT, never a technology.** It is not tied to any tool, model, vendor or app. Those can change next month; the method does not. The technology is chosen at RUN TIME, with the user.
+
+Write in your own words (never the transcript or long quotes):
+
+- (a) **What the agent learns**: one sentence, "After this skill the agent can ...".
+- (b) **The method as tool-neutral stages**. For each stage: goal, input, output, the capability needed (for example "a text-to-video generator that accepts a start image", "a TTS engine with a pt-BR voice"), and its quality checks, with the reason the stage exists.
+- (c) **Pitfalls**, in neutral terms.
+- (d) **The run-time technology choice step**: the generated skill lists the capability each stage needs, detects what the user already has, offers the options as a multiple-choice question (recommended first, with the reason) and the USER decides.
+
+Hard rule: no product, vendor, model or app names in the steps of the generated `SKILL.md`. Tools seen in the video may appear only as dated, non-binding examples in the README section "Examples seen in the source (may be outdated)", and in the "Sources" section of `SKILL.md`. Write every tool name seen in the video, one per line, in `.skill-forge/tools.txt` of the new repo; `check_skill.py` fails if one appears in `SKILL.md` outside "Sources".
+
+If several videos disagree, say so and ask which wins.
+
+Propose, as a multiple-choice question (recommended first, with the reason): the repo name `skill-<concept>` (kebab-case, prefix `skill-`, a concept name, never a tool name), the skill name, and the description (starts with "Use when", lists trigger phrases in the user's language). Do not go on until the user picks.
 
 ## 4. Scaffold and write
 
-Default folder: `C:\Users\Administrator\workspace\lukewera-hub\skill-<topic>` (the sibling of the current lukeware-hub folder), or the folder the user names.
+Default folder: `skill-<concept>` as a sibling of the folder you are working in (the parent of the current directory), or the folder the user names.
 
 ```
-python <skill dir>/scripts/scaffold.py --repo skill-<topic> --skill <skill> --description "<description>" --source-url <link> [--source-url <link2>] --out <folder>
+python <skill dir>/scripts/scaffold.py --repo skill-<concept> --skill <skill> --description "<description>" --summary "<short human summary>" --summary-pt "<resumo curto>" --source "<url>|<channel name>" [--source "<url2>|<channel2>"] --out <folder>
 ```
 
-Then replace the placeholder body of `skills/<skill>/SKILL.md` with the procedure, and fill `README.md` and `README.pt-BR.md` (what it does, requirements, use examples, limits). Keep the "Source video" section with every link. The scaffold never overwrites a non-empty folder without `--force`; do not use `--force` without asking.
+Use `python3` where `python` is not available. `--source-url <url>` still works for a link with no channel name. `--summary` is the short text used in `plugin.json`, `marketplace.json` and the READMEs; the full description stays only in the `SKILL.md` frontmatter.
+
+Then replace the placeholder body of `skills/<skill>/SKILL.md` with the concept (headings: What the agent learns, When to use, Method, Choosing the technology (at run time), Quality checks, Pitfalls, Sources), fill `.skill-forge/tools.txt`, and fill the READMEs: what the agent learns, requirements, "Use it" with examples, "Limits" and "Examples seen in the source (may be outdated)". Language: `SKILL.md` and `README.md` in English, `README.pt-BR.md` in Portuguese; the description includes trigger phrases in the user's language. Keep the sources section ("Source video" for one link, "Source videos" for two or more) with every link. The scaffold never overwrites a non-empty folder without `--force`; do not use `--force` without asking.
 
 ## 5. Validate
 
-- `python <skill dir>/scripts/check_skill.py <folder>` must print OK.
-- `claude plugin validate <folder>` must pass.
-- Quick trigger test: a subagent gets only the description and 3 sample user requests (2 that should trigger, 1 that should not) and says which would use the skill. Fix the description if it is wrong.
+- `python <skill dir>/scripts/check_skill.py <folder>` must print OK (it checks the concept headings and `.skill-forge/tools.txt`; `--skip-concept` turns those off).
+- `claude plugin validate <folder>` must pass. Its info line about a marketplace and a plugin manifest living in the same repo is expected, not a problem.
+- Trigger test: follow `templates/trigger-test.md`. It must be run by a SEPARATE subagent, never by you as the author: it gets only the description and 3 requests (2 that should trigger, 1 that should not) and answers yes or no for each. Fix the description if an answer is wrong and test again with a fresh subagent.
 
 ## 6. Publish (needs the user's explicit yes)
 
@@ -61,8 +73,8 @@ Show the repo name, the visibility (public) and the file list, then ask for a ye
 ```
 git init -b main            # if not yet a repo
 git add -A
-git commit -m "Add skill-<topic> 0.1.0"
-gh repo create lukeware-hub/skill-<topic> --public --source . --push
+git commit -m "Add skill-<concept> 0.1.0"
+gh repo create lukeware-hub/skill-<concept> --public --source . --push
 gh release create v0.1.0 --title v0.1.0 --notes "<what the skill does and the source video>"
 ```
 

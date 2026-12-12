@@ -3,17 +3,18 @@
 [English](README.md) | Português
 
 Um plugin do Claude Code com uma skill, `skill-forge`: você dá o(s) link(s) de YouTube e ela transforma o que o vídeo
-ensina em uma **nova skill do Claude Code**, publicada como repositório próprio `lukeware-hub/skill-<tema>` com release e tag.
+ensina em uma **nova skill do Claude Code**, publicada como repositório próprio `lukeware-hub/skill-<conceito>` com release e tag.
 
 ```
 Você: cria uma skill a partir desse vídeo: https://www.youtube.com/watch?v=<id>
-Claude: Nome do repo? [x] skill-<tema> (Recomendado)  [ ] outro
-Claude: Publicado: https://github.com/lukeware-hub/skill-<tema> (release v0.1.0)
+Claude: Nome do repo? [x] skill-<conceito> (Recomendado)  [ ] outro
+Claude: Publicado: https://github.com/lukeware-hub/skill-<conceito> (release v0.1.0)
 ```
 
 ## Sumário
 
 - [Como funciona](#como-funciona)
+- [Sem amarra de tecnologia](#sem-amarra-de-tecnologia)
 - [Requisitos](#requisitos)
 - [Instalação](#instalação)
 - [Como usar](#como-usar)
@@ -28,13 +29,17 @@ Claude: Publicado: https://github.com/lukeware-hub/skill-<tema> (release v0.1.0)
 
 1. **Confere** se o `skill-video-notes` está instalado e o `gh` está logado. Se não, mostra os comandos de instalação e para.
 2. **Lê cada vídeo** pelo `skill-video-notes` (nota em Markdown). Só oferece o `skill-video-offline` quando o vídeo depende do que aparece na tela.
-3. **Extrai o procedimento** (quando usar, passos, comandos, armadilhas) com palavras próprias, sem copiar a transcrição, e propõe o nome do repo `skill-<tema>`, o nome da skill e a descrição. Você escolhe em uma pergunta de múltipla escolha.
-4. **Cria o esqueleto** com `scripts/scaffold.py` e escreve o `SKILL.md` e os dois READMEs, com uma seção "Vídeo de origem".
-5. **Valida** com `scripts/check_skill.py`, `claude plugin validate .` e um teste rápido de gatilho em um subagente.
-6. **Publica só depois do seu sim explícito**: commit, `gh repo create lukeware-hub/skill-<tema> --public --source . --push` e `gh release create v0.1.0` (que cria a tag).
+3. **Extrai o conceito** (o que o agente aprende, o método em etapas neutras de tecnologia, verificações de qualidade, armadilhas) com palavras próprias, sem copiar a transcrição, e propõe o nome do repo `skill-<conceito>`, o nome da skill e a descrição. Você escolhe em uma pergunta de múltipla escolha.
+4. **Cria o esqueleto** com `scripts/scaffold.py` e escreve o `SKILL.md` e os dois READMEs, com uma seção "Vídeo(s) de origem". `SKILL.md` e `README.md` ficam em inglês, `README.pt-BR.md` em português.
+5. **Valida** com `scripts/check_skill.py`, `claude plugin validate .` e um teste de gatilho feito por um subagente separado (`templates/trigger-test.md`).
+6. **Publica só depois do seu sim explícito**: commit, `gh repo create lukeware-hub/skill-<conceito> --public --source . --push` e `gh release create v0.1.0` (que cria a tag).
 7. **Informa** a URL do repo, a URL da release e os comandos de instalação.
 
 Toda skill gerada, e toda versão nova dela, termina com release e tag. Subir a versão atualiza `plugin.json`, `marketplace.json` e `CHANGELOG.md` juntos.
+
+## Sem amarra de tecnologia
+
+Uma skill gerada nunca fica presa a uma ferramenta, modelo, fornecedor ou app. Ela guarda o **conceito**: o que o agente aprende a fazer, o método em etapas, por que cada etapa existe, as verificações de qualidade e as armadilhas. Cada etapa diz a *capacidade* de que precisa (por exemplo "um gerador de texto para vídeo que aceita uma imagem inicial"). **Na hora de rodar**, a skill gerada lista essas capacidades, detecta o que você já tem, oferece as opções em múltipla escolha (a recomendada primeiro, com o motivo) e **você decide**. As ferramentas vistas no vídeo de origem aparecem só como exemplos com data e sem compromisso, na seção do README "Exemplos vistos na fonte (podem estar desatualizados)". O `scripts/check_skill.py` garante isso: os nomes listados em `.skill-forge/tools.txt` não podem aparecer no `SKILL.md` fora de "Sources".
 
 ## Requisitos
 
@@ -90,8 +95,8 @@ Depois **abra uma nova sessão do Claude Code** (ou reinicie o app) para a skill
 
 ## Onde as skills geradas ficam
 
-Por padrão em uma pasta nova `skill-<tema>`, ao lado da pasta `lukeware-hub` atual (por exemplo
-`C:\Users\<você>\workspace\lukewera-hub\skill-<tema>`), ou na pasta que você indicar. O esqueleto recusa pasta não vazia.
+Por padrão em uma pasta nova `skill-<conceito>` ao lado da pasta em que você está trabalhando (a pasta pai do
+diretório atual), ou na pasta que você indicar. O esqueleto recusa pasta não vazia.
 
 ## Atualizar e desinstalar
 
@@ -121,7 +126,8 @@ claude plugin marketplace remove skill-forge
 - **"skill-video-notes não instalado"**: rode os comandos de instalação acima e abra uma nova sessão.
 - **`gh auth status` falha**: rode `gh auth login`.
 - **"exists and is not empty"**: escolha outra pasta, ou peça ao Claude para usar `--force` depois que você confirmar.
-- **`gh repo create` diz que o repo existe**: escolha outro nome `skill-<tema>`.
+- **`claude plugin validate` mostra uma linha de info sobre marketplace e manifesto de plugin no mesmo repo**: é esperado, não é problema.
+- **`gh repo create` diz que o repo existe**: escolha outro nome `skill-<conceito>`.
 
 ## Desenvolver e testar
 

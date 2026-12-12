@@ -64,3 +64,54 @@ def test_existing_empty_ok_and_force(tmp_path):
     assert run(out) == 0
     assert run(out) == 1
     assert run(out, force=True) == 0
+
+
+def test_summary_sources_and_tools_file(tmp_path):
+    out = tmp_path / "skill-demo"
+    assert scaffold.main(["--repo", "skill-demo", "--skill", "demo", "--description", "Use when demo.",
+                          "--summary", "Short human summary.", "--summary-pt", "Resumo curto.",
+                          "--source", "https://youtu.be/a|Channel A", "--source", "https://youtu.be/b|Channel B",
+                          "--source-url", "https://youtu.be/c", "--out", str(out)]) == 0
+    plugin = json.loads((out / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+    market = json.loads((out / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+    assert plugin["description"] == "Short human summary."
+    assert "Short human summary." in market["metadata"]["description"]
+    assert "Use when demo." in (out / "skills/demo/SKILL.md").read_text(encoding="utf-8")
+    en = (out / "README.md").read_text(encoding="utf-8")
+    pt = (out / "README.pt-BR.md").read_text(encoding="utf-8")
+    assert "Short human summary." in en and "Resumo curto." in pt
+    assert "## Source videos" in en and "## Vídeos de origem" in pt
+    assert "- <https://youtu.be/a> (Channel A)" in en
+    assert "- <https://youtu.be/c>" in en
+    for heading in ["## What the agent learns", "## Use it", "## Limits",
+                    "## Examples seen in the source (may be outdated)"]:
+        assert heading in en
+    assert "{{" not in en and "{{" not in pt
+    tools = (out / ".skill-forge/tools.txt").read_text(encoding="utf-8")
+    assert tools.startswith("#")
+
+
+def test_single_source_is_singular(tmp_path):
+    out = tmp_path / "skill-demo"
+    run_args = ["--repo", "skill-demo", "--skill", "demo", "--description", "d",
+                "--source", "https://youtu.be/a|Chan", "--out", str(out)]
+    assert scaffold.main(run_args) == 0
+    assert "## Source video\n" in (out / "README.md").read_text(encoding="utf-8")
+
+
+def test_no_hardcoded_user_path_and_lf_no_stray_blank():
+    for f in scaffold.TEMPLATES.iterdir():
+        raw = f.read_bytes()
+        assert b"C:\\Users\\Administrator" not in raw, f.name
+        assert b"\r" not in raw, f.name
+    skill_md = (scaffold.TEMPLATES.parent / "SKILL.md").read_bytes()
+    assert b"C:\\Users\\Administrator" not in skill_md
+    assert b"\r" not in skill_md
+
+
+def test_generated_files_end_with_single_newline(tmp_path):
+    out = tmp_path / "skill-demo"
+    run(out)
+    for rel in ["README.md", "README.pt-BR.md", "CHANGELOG.md", "skills/demo/SKILL.md"]:
+        text = (out / rel).read_text(encoding="utf-8")
+        assert text.endswith("\n") and not text.endswith("\n\n"), rel

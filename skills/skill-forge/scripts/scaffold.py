@@ -9,6 +9,8 @@ from pathlib import Path
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 REPO_RE = re.compile(r"^skill-[a-z0-9-]+$")
 GITIGNORE = "__pycache__/\n*.pyc\n.pytest_cache/\n"
+TOOLS_TXT = ("# Tool, product, vendor and model names seen in the source video, one per line.\n"
+             "# check_skill.py fails if any appears in SKILL.md outside the Sources section.\n")
 
 
 def render(text, values, as_json=False):
@@ -24,7 +26,12 @@ def parse(argv):
     p.add_argument("--repo", required=True, help="repo and plugin name, skill-<topic>")
     p.add_argument("--skill", required=True, help="skill name (kebab-case)")
     p.add_argument("--description", required=True)
-    p.add_argument("--source-url", action="append", default=[], help="source video, repeatable")
+    p.add_argument("--summary", help="short human summary for plugin.json, marketplace.json and the README "
+                                     "(default: the description)")
+    p.add_argument("--summary-pt", help="the same summary in Portuguese for README.pt-BR.md (default: --summary)")
+    p.add_argument("--source", action="append", default=[], metavar="URL|CHANNEL",
+                   help="source video as 'url|channel name', repeatable")
+    p.add_argument("--source-url", action="append", default=[], help="source video url only, repeatable")
     p.add_argument("--out", required=True, help="folder to create")
     p.add_argument("--version", default="0.1.0")
     p.add_argument("--force", action="store_true", help="write into a non-empty folder")
@@ -42,13 +49,20 @@ def main(argv=None):
     if out.exists() and any(out.iterdir()) and not args.force:
         print(f"error: {out} exists and is not empty (use --force)", file=sys.stderr)
         return 1
-    urls = args.source_url or ["(none)"]
+    sources = [s.partition("|")[::2] for s in args.source] + [(u, "") for u in args.source_url]
+    lines = [f"- <{u.strip()}> ({c.strip()})" if c.strip() else f"- <{u.strip()}>" for u, c in sources]
+    plural = len(sources) >= 2
+    summary = args.summary or args.description
     values = {
         "repo": args.repo,
         "skill": args.skill,
         "description": args.description,
         "version": args.version,
-        "source_urls": "\n".join(f"- <{u}>" if u != "(none)" else "- (none)" for u in urls),
+        "summary": summary,
+        "summary_pt": args.summary_pt or summary,
+        "source_heading": "Source videos" if plural else "Source video",
+        "source_heading_pt": "Vídeos de origem" if plural else "Vídeo de origem",
+        "source_urls": "\n".join(lines) if lines else "- (none)",
     }
     files = {
         ".claude-plugin/plugin.json": ("plugin.json.tmpl", True),
@@ -63,7 +77,10 @@ def main(argv=None):
         text = (TEMPLATES / tmpl).read_text(encoding="utf-8")
         dest = out / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(render(text, values, as_json), encoding="utf-8", newline="\n")
+        body = render(text, values, as_json).rstrip("\n") + "\n"
+        dest.write_text(body, encoding="utf-8", newline="\n")
+    (out / ".skill-forge").mkdir(exist_ok=True)
+    (out / ".skill-forge" / "tools.txt").write_text(TOOLS_TXT, encoding="utf-8", newline="\n")
     (out / ".gitignore").write_text(GITIGNORE, encoding="utf-8", newline="\n")
     print(f"Created {out}")
     return 0

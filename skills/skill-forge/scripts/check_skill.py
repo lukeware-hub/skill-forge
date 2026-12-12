@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Check that a generated skill plugin repo is consistent. Exit 1 listing problems."""
+"""Check that a generated skill plugin repo is consistent. Exit 1 listing problems.
+
+Usage: check_skill.py [repo] [--skip-concept]
+
+Concept checks (required headings in SKILL.md, tool names from .skill-forge/tools.txt kept out of the steps) run
+on every repo except skill-forge itself, which is a generator and not a concept skill; --skip-concept turns them
+off for any other repo.
+"""
 import json
 import re
 import sys
@@ -28,7 +35,46 @@ def frontmatter(text):
     return fields
 
 
-def check(repo):
+CONCEPT_HEADINGS = ["What the agent learns", "When to use", "Method", "Choosing the technology (at run time)",
+                    "Quality checks", "Pitfalls", "Sources"]
+
+
+def sections(text):
+    """Split a markdown body into (heading, content) pairs; the text before any heading has heading ''."""
+    parts, head, buf = [], "", []
+    for line in text.splitlines():
+        m = re.match(r"^#{1,6}\s+(.*?)\s*$", line)
+        if m:
+            parts.append((head, "\n".join(buf)))
+            head, buf = m.group(1).strip(), []
+        else:
+            buf.append(line)
+    parts.append((head, "\n".join(buf)))
+    return parts
+
+
+def check_concept(rel, text, tools):
+    problems = []
+    heads = [h.lower() for h, _ in sections(text)]
+    for need in CONCEPT_HEADINGS:
+        if need.lower() not in heads:
+            problems.append(f"{rel}: missing heading '{need}'")
+    outside = "\n".join(c for h, c in sections(text) if h.lower() != "sources")
+    for tool in tools:
+        if re.search(r"(?<![\w-])" + re.escape(tool) + r"(?![\w-])", outside, re.I):
+            problems.append(f"{rel}: tool name {tool!r} (from .skill-forge/tools.txt) outside the Sources section")
+    return problems
+
+
+def read_tools(repo):
+    f = repo / ".skill-forge" / "tools.txt"
+    if not f.is_file():
+        return []
+    lines = (ln.strip() for ln in f.read_text(encoding="utf-8").splitlines())
+    return [ln for ln in lines if ln and not ln.startswith("#")]
+
+
+def check(repo, concept=True):
     repo = Path(repo).resolve()
     problems = []
     plugin = load_json(repo / ".claude-plugin" / "plugin.json", problems)
@@ -48,9 +94,13 @@ def check(repo):
     skills = sorted((repo / "skills").glob("*/SKILL.md"))
     if not skills:
         problems.append("skills/*/SKILL.md: none found")
+    tools = read_tools(repo)
     for s in skills:
-        fm = frontmatter(s.read_text(encoding="utf-8"))
+        body = s.read_text(encoding="utf-8")
+        fm = frontmatter(body)
         rel = s.relative_to(repo).as_posix()
+        if concept and name != "skill-forge":
+            problems.extend(check_concept(rel, body, tools))
         if fm is None:
             problems.append(f"{rel}: no frontmatter")
             continue
@@ -73,8 +123,10 @@ def check(repo):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    repo = argv[0] if argv else "."
-    problems = check(repo)
+    concept = "--skip-concept" not in argv
+    args = [a for a in argv if a != "--skip-concept"]
+    repo = args[0] if args else "."
+    problems = check(repo, concept=concept)
     if problems:
         print("Problems:")
         for p in problems:

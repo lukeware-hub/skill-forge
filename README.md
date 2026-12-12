@@ -3,7 +3,7 @@
 English | [Português](README.pt-BR.md)
 
 A Claude Code plugin with one skill, `skill-forge`: give it YouTube link(s) and it turns what the video teaches into a
-**new Claude Code skill**, published as its own repo `lukeware-hub/skill-<topic>` with a release and a tag.
+**new Claude Code skill**, published as its own repo `lukeware-hub/skill-<concept>` with a release and a tag.
 
 ```
 Você: cria uma skill a partir desse vídeo: https://www.youtube.com/watch?v=<id>
@@ -14,6 +14,7 @@ Claude: Publicado: https://github.com/lukeware-hub/skill-<tema> (release v0.1.0)
 ## Contents
 
 - [How it works](#how-it-works)
+- [Technology-agnostic by design](#technology-agnostic-by-design)
 - [Requirements](#requirements)
 - [Install](#install)
 - [Use it](#use-it)
@@ -28,13 +29,17 @@ Claude: Publicado: https://github.com/lukeware-hub/skill-<tema> (release v0.1.0)
 
 1. **Prechecks** that `skill-video-notes` is installed and `gh` is logged in. If not, it shows the install commands and stops.
 2. **Reads each video** through `skill-video-notes` (Markdown note). It offers `skill-video-offline` only when the video depends on what is on screen.
-3. **Extracts the procedure** (when to use, steps, commands, pitfalls) in its own words, never copying the transcript, and proposes the repo name `skill-<topic>`, the skill name and the description. You choose from a multiple-choice question.
-4. **Scaffolds the repo** with `scripts/scaffold.py` and writes the `SKILL.md` and both READMEs, with a "Source video" section.
-5. **Validates** with `scripts/check_skill.py`, `claude plugin validate .` and a quick trigger test in a subagent.
-6. **Publishes only after your explicit yes**: commit, `gh repo create lukeware-hub/skill-<topic> --public --source . --push`, then `gh release create v0.1.0` (which creates the tag).
+3. **Extracts the concept** (what the agent learns, the method in tool-neutral stages, quality checks, pitfalls) in its own words, never copying the transcript, and proposes the repo name `skill-<concept>`, the skill name and the description. You choose from a multiple-choice question.
+4. **Scaffolds the repo** with `scripts/scaffold.py` and writes the `SKILL.md` and both READMEs, with a "Source video(s)" section. `SKILL.md` and `README.md` are in English, `README.pt-BR.md` in Portuguese.
+5. **Validates** with `scripts/check_skill.py`, `claude plugin validate .` and a trigger test run by a separate subagent (`templates/trigger-test.md`).
+6. **Publishes only after your explicit yes**: commit, `gh repo create lukeware-hub/skill-<concept> --public --source . --push`, then `gh release create v0.1.0` (which creates the tag).
 7. **Reports** the repo URL, the release URL and the install commands.
 
 Every generated skill, and every later version of it, ends with a release and a tag. A version bump updates `plugin.json`, `marketplace.json` and `CHANGELOG.md` together.
+
+## Technology-agnostic by design
+
+A generated skill is never tied to a tool, model, vendor or app. It captures the **concept**: what the agent learns to do, the method in stages, why each stage exists, the quality checks and the pitfalls. Each stage names the *capability* it needs (for example "a text-to-video generator that accepts a start image"). **At run time** the generated skill lists those capabilities, detects what you already have, offers the options as a multiple-choice question (recommended first, with the reason) and **you decide**. Tools seen in the source video appear only as dated, non-binding examples in the README section "Examples seen in the source (may be outdated)". `scripts/check_skill.py` enforces it: the names listed in `.skill-forge/tools.txt` must not appear in `SKILL.md` outside "Sources".
 
 ## Requirements
 
@@ -90,8 +95,8 @@ Then **start a new Claude Code session** (or restart the app) so the skill is lo
 
 ## Where generated skills go
 
-By default in a new folder `skill-<topic>`, next to the current `lukeware-hub` folder (for example
-`C:\Users\<you>\workspace\lukewera-hub\skill-<topic>`), or in the folder you name. The scaffold refuses a non-empty folder.
+By default in a new folder `skill-<concept>` next to the folder you are working in (the parent of the current
+directory), or in the folder you name. The scaffold refuses a non-empty folder.
 
 ## Update and uninstall
 
@@ -121,7 +126,8 @@ claude plugin marketplace remove skill-forge
 - **"skill-video-notes not installed"**: run its install commands above and start a new session.
 - **`gh auth status` fails**: run `gh auth login`.
 - **"exists and is not empty"**: pick another folder, or ask Claude to use it with `--force` after you confirm.
-- **`gh repo create` says the repo exists**: pick another `skill-<topic>` name.
+- **`claude plugin validate` prints an info line about a marketplace and a plugin manifest in one repo**: expected, not a problem.
+- **`gh repo create` says the repo exists**: pick another `skill-<concept>` name.
 
 ## Develop and test
 
